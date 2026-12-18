@@ -4,6 +4,33 @@ Aplicación web **multi-inmobiliaria** para calcular cuánto vale una propiedad,
 
 > Las estimaciones son **referenciales** y no reemplazan un avalúo certificado ni constituyen asesoría financiera personalizada.
 
+## Capturas de pantalla
+
+Capturas tomadas de la aplicación en ejecución (cuenta demo, diciembre de 2026). La pantalla de comparables incluye una extracción en vivo de Fincaraiz (Cali) y Estately (Indianápolis) además de la semilla demo.
+
+| Portada | Mapa con capas de riesgo (Cali, Siloé) |
+|---|---|
+| ![Portada de Valora](docs/screenshots/01-landing.png) | ![Mapa con capas de riesgo geológico y seguridad](docs/screenshots/02-mapa-riesgo-cali.png) |
+| **Resultado de valoración y veredicto (Cali, Siloé)** | **Riesgo de la ubicación y desglose del precio** |
+| ![Precio de compra recomendado, venta estimada y veredicto](docs/screenshots/03-estimacion-cali-siloe.png) | ![Riesgo geológico, seguridad y descuento combinado](docs/screenshots/04-riesgo-y-desglose.png) |
+| **Explorar lotes (Funza)** | **Estimación de un lote** |
+| ![Explorar lotes en Funza](docs/screenshots/05-explorar-lotes-funza.png) | ![Estimación de lote en Funza](docs/screenshots/06-estimacion-lote-funza.png) |
+| **Comparables y fuentes: scraping en vivo + CSV** | **Catálogo de comparables** |
+| ![Comparables y fuentes](docs/screenshots/08-comparables-fuentes.png) | ![Catálogo de comparables](docs/screenshots/09-catalogo-comparables.png) |
+
+Más capturas: [desglose de un lote](docs/screenshots/07-lote-desglose.png) · [vista móvil: panel](docs/screenshots/10-movil-panel.png) · [vista móvil: mapa](docs/screenshots/11-movil-mapa.png).
+
+## Arquitectura
+
+![Arquitectura de Valora](docs/architecture/valora-architecture.svg)
+
+Vista de overview: navegador (Next.js + MapLibre GL), proceso FastAPI con los motores de valoración, riesgo e ingesta, scraping en segundo plano y base de datos. Generado con **Archify** (validate, deliver, check y browser-check aprobados; 23 referencias de código verificadas contra el commit `3e713e9`).
+
+- [Abrir el diagrama interactivo (HTML)](docs/architecture/valora-architecture.html)
+- [Ver el SVG completo](docs/architecture/valora-architecture.svg)
+
+Deliberadamente no muestra cada router, componente React ni prueba; el detalle de módulos está en la sección 2 y las fórmulas en la sección 4. Las zonas de riesgo, la semilla y los costos/plusvalías son datos demo configurables.
+
 ---
 
 ## 1. Stack
@@ -43,6 +70,9 @@ real_estate/
 │   ├── src/lib/                 # api, auth, types, format, cityConfig, estimateForm, riskUi
 │   ├── public/maplibre/         # worker de MapLibre (copiado por postinstall)
 │   └── scripts/copy-maplibre-worker.mjs
+├── docs/
+│   ├── architecture/            # diagrama Archify (HTML interactivo + SVG para README)
+│   └── screenshots/             # capturas reales de la aplicación
 ├── Makefile
 └── README.md
 ```
