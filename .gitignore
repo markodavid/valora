@@ -1,0 +1,22 @@
+# Python / API
+api/.venv/
+**/__pycache__/
+*.pyc
+api/valora.db
+api/valora.db-journal
+api/.pytest_cache/
+api/.env
+
+# Node / Next.js
+web/node_modules/
+web/.next/
+web/out/
+web/.env*.local
+web/next-env.d.ts
+*.tsbuildinfo
+
+# Sistema
+.DS_Store
+
+# Archify (workbench local de diagramas)
+.archify/

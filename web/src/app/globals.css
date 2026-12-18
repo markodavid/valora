@@ -1,0 +1,205 @@
+@import "tailwindcss";
+
+@theme {
+  --font-sans: var(--font-inter), ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-display: var(--font-manrope), var(--font-inter), ui-sans-serif, system-ui, sans-serif;
+
+  --color-brand-50: #f1f7f6;
+  --color-brand-100: #dcebe9;
+  --color-brand-200: #bbd8d5;
+  --color-brand-300: #8dbdb8;
+  --color-brand-400: #5a9b96;
+  --color-brand-500: #377d79;
+  --color-brand-600: #236461;
+  --color-brand-700: #1b504e;
+  --color-brand-800: #163f3e;
+  --color-brand-900: #0f2f2f;
+  --color-brand-950: #081d1d;
+
+  --color-sand-50: #faf9f6;
+  --color-sand-100: #f4f1ea;
+  --color-sand-200: #e9e3d6;
+  --color-sand-300: #d9cfbc;
+  --color-sand-400: #c2b397;
+
+  --shadow-card: 0 1px 2px rgba(15, 23, 42, 0.04), 0 8px 24px -12px rgba(15, 23, 42, 0.12);
+  --shadow-float: 0 12px 40px -12px rgba(8, 29, 29, 0.28);
+}
+
+:root {
+  --page-bg: #f7f6f2;
+}
+
+html,
+body {
+  height: 100%;
+}
+
+body {
+  background: var(--page-bg);
+  color: #0f172a;
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+
+::selection {
+  background: #bbd8d5;
+  color: #081d1d;
+}
+
+.font-display {
+  font-family: var(--font-display);
+}
+
+/* ---------- Scrollbars finos para paneles ---------- */
+.scroll-slim {
+  scrollbar-width: thin;
+  scrollbar-color: #d6d3d1 transparent;
+}
+.scroll-slim::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+.scroll-slim::-webkit-scrollbar-thumb {
+  background: #d6d3d1;
+  border-radius: 999px;
+}
+.scroll-slim::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+/* ---------- Mapa ---------- */
+.maplibregl-map {
+  font-family: var(--font-sans);
+  background: #e7e5e0;
+}
+.maplibregl-ctrl-group {
+  border-radius: 12px !important;
+  box-shadow: 0 4px 16px -6px rgba(15, 23, 42, 0.25) !important;
+  overflow: hidden;
+  border: 1px solid rgba(15, 23, 42, 0.06);
+}
+.maplibregl-ctrl-group button {
+  width: 34px !important;
+  height: 34px !important;
+}
+.maplibregl-ctrl-attrib {
+  font-size: 10px !important;
+  background: rgba(255, 255, 255, 0.82) !important;
+  border-radius: 8px 0 0 0 !important;
+  padding: 1px 6px !important;
+}
+.maplibregl-ctrl-attrib a {
+  color: #57534e !important;
+}
+
+/* Marcadores personalizados */
+.valora-marker {
+  font-family: var(--font-sans);
+  cursor: pointer;
+  user-select: none;
+  will-change: transform;
+  transition: filter 0.15s ease;
+  line-height: 1;
+}
+.valora-marker:hover {
+  filter: brightness(0.96);
+  z-index: 3;
+}
+
+.marker-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  white-space: nowrap;
+  padding: 5px 9px;
+  border-radius: 999px;
+  border: 1.5px solid #ffffff;
+  font-size: 11.5px;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  box-shadow: 0 2px 10px rgba(15, 23, 42, 0.2);
+}
+.marker-pill--property {
+  background: #ffffff;
+  color: #1c1917;
+}
+.marker-pill--comp {
+  background: #0f766e;
+  color: #ffffff;
+}
+.marker-pill--selected {
+  background: #0f2f2f;
+  color: #ffffff;
+  box-shadow: 0 0 0 3px rgba(255, 255, 255, 0.95), 0 6px 18px rgba(8, 29, 29, 0.4);
+  transform: scale(1.08);
+  z-index: 4;
+}
+
+.marker-subject {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+}
+.marker-subject__label {
+  background: #0f2f2f;
+  color: #fff;
+  font-size: 10.5px;
+  font-weight: 700;
+  padding: 4px 8px;
+  border-radius: 999px;
+  border: 1.5px solid #fff;
+  box-shadow: 0 4px 12px rgba(8, 29, 29, 0.35);
+  white-space: nowrap;
+  margin-bottom: 3px;
+}
+.marker-subject__pin {
+  width: 26px;
+  height: 26px;
+  border-radius: 50% 50% 50% 0;
+  transform: rotate(-45deg);
+  background: #0f2f2f;
+  border: 2.5px solid #fff;
+  box-shadow: 0 4px 12px rgba(8, 29, 29, 0.4);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin-bottom: 8px;
+}
+.marker-subject__pin span {
+  width: 8px;
+  height: 8px;
+  border-radius: 999px;
+  background: #f59e0b;
+  transform: rotate(45deg);
+}
+
+.marker-origin {
+  width: 14px;
+  height: 14px;
+  border-radius: 999px;
+  background: #0f2f2f;
+  border: 3px solid #ffffff;
+  box-shadow: 0 0 0 4px rgba(15, 47, 47, 0.18), 0 2px 6px rgba(15, 23, 42, 0.3);
+}
+
+/* Rango de precio */
+input[type="range"] {
+  accent-color: #1b504e;
+}
+
+/* Animación sutil de entrada */
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+.animate-rise {
+  animation: rise 0.35s ease-out both;
+}

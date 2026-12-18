@@ -1,0 +1,10 @@
+titulo,tipo,precio,area,habitaciones,banos,parqueaderos,antiguedad,estado,pintura,estado_banos,pisos,patio,estrato,lat,lng,barrio,direccion
+Apartamento remodelado en Chapinero,apartamento,690000000,92,3,2,1,8,excelente,recien_pintada,remodelados,1,si,4,4.6482,-74.0548,Chapinero,Calle 61 # 9-15
+Apartamento luminoso cerca del Parque de los Hippies,apartamento,615000000,84,3,2,1,15,bueno,buena,buenos,1,no,4,4.6465,-74.0572,Chapinero,Carrera 9 # 60-40
+Apartamento en edificio con portería,apartamento,760000000,104,3,2,2,5,excelente,recien_pintada,remodelados,1,no,5,4.6504,-74.0521,Chapinero,Calle 63 # 11-28
+Apartaestudio amoblado,apartaestudio,310000000,38,1,1,0,3,excelente,recien_pintada,remodelados,1,no,4,4.6451,-74.0536,Chapinero,Calle 59 # 7-33
+Apartamento para remodelar,apartamento,480000000,88,3,2,1,32,regular,requiere_pintura,regulares,1,no,3,4.6512,-74.0568,Chapinero,Carrera 13 # 62-10
+Casa con patio en Chapinero Alto,casa,1180000000,190,4,3,2,18,bueno,buena,buenos,2,si,4,4.6428,-74.0502,Chapinero,Transversal 3 # 62-45
+Apartamento con balcón y vista a los cerros,apartamento,720000000,96,3,2,1,10,bueno,buena,remodelados,1,si,4,4.6491,-74.0515,Chapinero,Carrera 11 # 61-20
+Apartamento familiar en Teusaquillo,apartamento,640000000,98,3,2,1,20,bueno,buena,buenos,1,no,4,4.6325,-74.0782,Teusaquillo,Calle 37 # 16-40
+Lote urbanizable en Chapinero,lote,460000000,320,0,0,0,0,bueno,buena,buenos,1,no,,4.6468,-74.0531,Chapinero,Lote 12 · Calle 59 # 8-40

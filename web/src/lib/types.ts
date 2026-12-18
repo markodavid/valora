@@ -1,0 +1,409 @@
+export type AreaUnit = "sqm" | "sqft";
+
+export interface City {
+  id: number;
+  code: string;
+  name: string;
+  country: string;
+  currency: string;
+  area_unit: AreaUnit;
+  default_radius_m: number;
+  center_lat: number;
+  center_lng: number;
+  default_zoom: number;
+  locale: string;
+  buy_cost_pct: number;
+  sell_cost_pct: number;
+  base_hurdle_pct: number;
+}
+
+export interface Sector {
+  id: number;
+  city_id: number;
+  city_code: string;
+  name: string;
+  reference_price_m2: number;
+  avg_price_m2: number | null;
+  listing_count: number;
+  price_per_local_unit: number | null;
+  center_lat: number;
+  center_lng: number;
+  appreciation_pct: number;
+  security_score: number;
+  security_level: SecurityLevel;
+}
+
+export type RiskLevel = "alto" | "medio" | "bajo";
+export type SecurityLevel = "alta" | "media" | "baja";
+
+export interface RiskGeometry {
+  type: string;
+  coordinates: unknown;
+}
+
+export interface RiskZone {
+  id: number;
+  city_id: number;
+  sector_id: number | null;
+  kind: "geological" | "security" | string;
+  name: string;
+  risk_level: RiskLevel;
+  risk_score: number;
+  safety_score: number | null;
+  discount_pct: number;
+  description: string | null;
+  source: string | null;
+  center_lat: number | null;
+  center_lng: number | null;
+  radius_m: number | null;
+  geometry: RiskGeometry | null;
+}
+
+export interface RiskComponent {
+  kind: "geological" | "security" | string;
+  label: string;
+  level: RiskLevel;
+  level_label: string;
+  security_level: SecurityLevel | null;
+  security_level_label: string | null;
+  score: number;
+  safety_score: number | null;
+  zone_name: string;
+  discount_pct: number;
+  detail: string | null;
+  source: string | null;
+}
+
+export interface RiskAssessment {
+  geological: RiskComponent;
+  security: RiskComponent;
+  combined_discount_pct: number;
+  risk_level: RiskLevel;
+  risk_level_label: string;
+}
+
+export type Verdict = "comprar" | "cautela" | "no_comprar";
+
+export interface InvestmentAnalysis {
+  horizon_years: number;
+  annual_appreciation_pct: number;
+  buy_cost_pct: number;
+  sell_cost_pct: number;
+  purchase_price: number;
+  total_investment: number;
+  sale_price: number;
+  sale_costs: number;
+  net_sale_proceeds: number;
+  net_profit: number;
+  total_return_pct: number;
+  annualized_return_pct: number;
+  required_return_pct: number;
+  spread_pp: number;
+  break_even_purchase_price: number;
+  verdict: Verdict;
+  verdict_label: string;
+  recommended_action: string;
+  summary: string;
+  reasons: string[];
+  risk_level: RiskLevel;
+  risk_level_label: string;
+}
+
+export interface Property {
+  id: number;
+  org_id: number | null;
+  is_private: boolean;
+  city_id: number;
+  city_code: string | null;
+  sector_id: number | null;
+  sector_name: string | null;
+  source: string;
+  external_id: string;
+  title: string;
+  property_type: string;
+  operation: string;
+  price: number;
+  currency: string;
+  area_m2: number;
+  area_local: number;
+  area_unit: AreaUnit;
+  price_per_m2: number;
+  price_per_local_unit: number;
+  rooms: number;
+  bathrooms: number;
+  parking: number;
+  age_years: number;
+  condition: string;
+  paint: string;
+  bathroom_condition: string;
+  floors: number;
+  patio: boolean;
+  stratum: number | null;
+  lat: number;
+  lng: number;
+  address: string | null;
+  neighborhood: string | null;
+  url: string | null;
+  image_url: string | null;
+  description: string | null;
+  published_at: string | null;
+  scraped_at: string | null;
+  is_active: boolean;
+  distance_m: number | null;
+}
+
+export interface PropertyListResponse {
+  items: Property[];
+  total: number;
+  limit: number;
+  offset: number;
+}
+
+export interface NearbyResponse {
+  items: Property[];
+  total: number;
+  radius_m: number;
+  center_lat: number;
+  center_lng: number;
+  city: City;
+}
+
+export interface BreakdownItem {
+  key: string;
+  label: string;
+  factor: number;
+  impact_pct: number;
+  detail: string;
+}
+
+export interface ComparableItem {
+  id: number;
+  title: string;
+  source: string;
+  url: string | null;
+  image_url: string | null;
+  property_type: string;
+  sector_name: string | null;
+  lat: number;
+  lng: number;
+  distance_m: number;
+  price: number;
+  area_m2: number;
+  area_local: number;
+  price_per_m2: number;
+  adjusted_price_per_m2: number;
+  adjusted_price: number;
+  weight: number;
+  weight_pct: number;
+  rooms: number;
+  bathrooms: number;
+  parking: number;
+  age_years: number;
+  condition: string;
+  paint: string;
+  bathroom_condition: string;
+  floors: number;
+  patio: boolean;
+  stratum: number | null;
+  published_at: string | null;
+  scraped_at: string | null;
+}
+
+export interface SectorSnapshot {
+  id: number | null;
+  name: string;
+  avg_price_m2: number | null;
+  reference_price_m2: number | null;
+  listings: number;
+  source: string;
+}
+
+export type Confidence = "alta" | "media" | "baja";
+
+export interface ValuationResult {
+  currency: string;
+  area_unit: AreaUnit;
+  area_input: number;
+  area_m2: number;
+  estimate: number;
+  low: number;
+  high: number;
+  price_per_m2: number;
+  price_per_local_unit: number;
+  sector_price_per_local_unit: number | null;
+  requested_radius_m: number;
+  effective_radius_m: number;
+  comps_considered: number;
+  comps_used: number;
+  confidence: Confidence;
+  dispersion_pct: number;
+  breakdown: BreakdownItem[];
+  comparables: ComparableItem[];
+  sector: SectorSnapshot | null;
+  base_price_per_m2?: number;
+  methodology: string;
+  generated_at: string;
+  warnings: string[];
+  market_value: number;
+  risk: RiskAssessment;
+  purchase_price: number;
+  purchase_low: number;
+  purchase_high: number;
+  purchase_price_per_local_unit: number;
+  sale_price: number;
+  sale_price_per_local_unit: number;
+  investment: InvestmentAnalysis;
+}
+
+export interface EstimateRequest {
+  city_code: string;
+  lat: number;
+  lng: number;
+  sector_id?: number | null;
+  property_type: string;
+  area: number;
+  rooms: number;
+  bathrooms: number;
+  parking: number;
+  age_years: number;
+  condition: string;
+  paint: string;
+  bathroom_condition: string;
+  floors: number;
+  patio: boolean;
+  stratum?: number | null;
+  radius_m?: number | null;
+  horizon_years?: number;
+  label?: string | null;
+}
+
+export interface EstimateInput {
+  city_code: string;
+  lat: number;
+  lng: number;
+  sector_id: number | null;
+  property_type: string;
+  area: number;
+  rooms: number;
+  bathrooms: number;
+  parking: number;
+  age_years: number;
+  condition: string;
+  paint: string;
+  bathroom_condition: string;
+  floors: number;
+  patio: boolean;
+  stratum: number | null;
+  radius_m: number | null;
+  horizon_years: number;
+  label: string | null;
+}
+
+export interface EstimateOut {
+  id: number;
+  created_at: string;
+  label: string | null;
+  city_code: string;
+  lat: number;
+  lng: number;
+  sector_id: number | null;
+  sector_name: string | null;
+  property_type: string;
+  area_m2: number;
+  currency: string;
+  input: EstimateInput;
+  result: ValuationResult;
+}
+
+export interface EstimateSummary {
+  id: number;
+  created_at: string;
+  label: string | null;
+  city_code: string;
+  city_name: string;
+  sector_name: string | null;
+  property_type: string;
+  area_local: number;
+  area_unit: AreaUnit;
+  currency: string;
+  estimate: number;
+  low: number;
+  high: number;
+  market_value: number;
+  sale_price: number;
+  verdict: Verdict | string;
+  verdict_label: string;
+  comps_used: number;
+  confidence: Confidence;
+}
+
+export interface User {
+  id: number;
+  email: string;
+  full_name: string;
+  role: "admin" | "agent" | string;
+  org_id: number;
+}
+
+export interface Organization {
+  id: number;
+  name: string;
+  slug: string;
+  plan: string;
+}
+
+export interface OrganizationDetail extends Organization {
+  created_at: string;
+  member_count: number;
+  estimates_count: number;
+  listings_count: number;
+  private_listings_count: number;
+}
+
+export interface TokenResponse {
+  access_token: string;
+  token_type: string;
+  user: User;
+  organization: Organization;
+}
+
+export interface MeResponse {
+  user: User;
+  organization: Organization;
+}
+
+export interface SourceInfo {
+  code: string;
+  name: string;
+  status: "live" | "planned" | "internal" | "file";
+  cities: string[];
+  description: string;
+  legal_note: string;
+  is_demo?: boolean;
+  scraping_url: string | null;
+}
+
+export interface ScrapeJob {
+  id: number;
+  source: string;
+  city_code: string;
+  status: "queued" | "running" | "success" | "error";
+  limit_count: number;
+  pages: number;
+  found_count: number;
+  created_count: number;
+  updated_count: number;
+  error: string | null;
+  message: string | null;
+  created_at: string;
+  started_at: string | null;
+  finished_at: string | null;
+}
+
+export interface CsvImportResult {
+  total_rows: number;
+  created: number;
+  updated: number;
+  skipped: number;
+  errors: string[];
+}
