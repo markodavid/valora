@@ -18,8 +18,9 @@ app = FastAPI(
     title="Valora API",
     version="0.1.0",
     description=(
-        "API de valoración inmobiliaria por comparables para Bogotá e Indianápolis. "
-        "Incluye catálogo geoespacial, estimador explicable, ingesta CSV y conectores de scraping."
+        "API de valoración inmobiliaria por comparables para Bogotá, Cali, Funza e Indianápolis. "
+        "Incluye catálogo geoespacial, riesgo geológico y seguridad, análisis de compra-venta, "
+        "ingesta CSV y conectores de scraping."
     ),
     lifespan=lifespan,
 )
