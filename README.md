@@ -26,7 +26,7 @@ Más capturas: [desglose de un lote](docs/screenshots/07-lote-desglose.png) · [
 
 Vista de overview: navegador (Next.js + MapLibre GL), proceso FastAPI con los motores de valoración, riesgo e ingesta, scraping en segundo plano y base de datos. Generado con **Archify** (validate, deliver, check y browser-check aprobados; 23 referencias de código verificadas contra el commit `3e713e9`).
 
-- [Abrir el diagrama interactivo (HTML)](docs/architecture/valora-architecture.html)
+- [Abrir el diagrama interactivo (GitHub Pages)](https://markodavid.github.io/valora/architecture/valora-architecture.html) · también se puede abrir localmente desde [docs/architecture/valora-architecture.html](docs/architecture/valora-architecture.html)
 - [Ver el SVG completo](docs/architecture/valora-architecture.svg)
 
 Deliberadamente no muestra cada router, componente React ni prueba; el detalle de módulos está en la sección 2 y las fórmulas en la sección 4. Las zonas de riesgo, la semilla y los costos/plusvalías son datos demo configurables.
