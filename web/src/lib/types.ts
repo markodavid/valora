@@ -89,7 +89,9 @@ export interface InvestmentAnalysis {
   annual_appreciation_pct: number;
   buy_cost_pct: number;
   sell_cost_pct: number;
+  recommended_purchase_price: number;
   purchase_price: number;
+  price_vs_recommended_pct: number;
   total_investment: number;
   sale_price: number;
   sale_costs: number;
@@ -250,6 +252,7 @@ export interface ValuationResult {
   purchase_low: number;
   purchase_high: number;
   purchase_price_per_local_unit: number;
+  final_purchase_price: number;
   sale_price: number;
   sale_price_per_local_unit: number;
   investment: InvestmentAnalysis;
@@ -274,6 +277,7 @@ export interface EstimateRequest {
   stratum?: number | null;
   radius_m?: number | null;
   horizon_years?: number;
+  final_purchase_price?: number | null;
   label?: string | null;
 }
 
@@ -296,6 +300,7 @@ export interface EstimateInput {
   stratum: number | null;
   radius_m: number | null;
   horizon_years: number;
+  final_purchase_price?: number | null;
   label: string | null;
 }
 
@@ -327,6 +332,7 @@ export interface EstimateSummary {
   area_unit: AreaUnit;
   currency: string;
   estimate: number;
+  final_purchase_price: number;
   low: number;
   high: number;
   market_value: number;

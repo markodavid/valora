@@ -395,3 +395,107 @@ def test_estimates_cali_funza_and_lots(client, demo_headers):
     indy_result = indy_lot.json()["result"]
     assert [item["key"] for item in indy_result["breakdown"]] == ["area", "geological_risk", "security_risk"]
     assert indy_result["currency"] == "USD"
+
+
+def test_final_purchase_price_reassesses_business_and_persists(client, demo_headers, second_org_headers):
+    payload = {
+        "city_code": "bogota",
+        "lat": 4.6480,
+        "lng": -74.0550,
+        "property_type": "apartamento",
+        "area": 92,
+        "rooms": 3,
+        "bathrooms": 2,
+        "parking": 1,
+        "age_years": 12,
+        "condition": "bueno",
+        "paint": "buena",
+        "bathroom_condition": "buenos",
+        "floors": 1,
+        "patio": False,
+        "stratum": 4,
+        "horizon_years": 3,
+        "label": "Estimación precio final",
+    }
+    created = client.post("/api/estimates", json=payload, headers=demo_headers)
+    assert created.status_code == 201, created.text
+    estimate = created.json()
+    estimate_id = estimate["id"]
+    result = estimate["result"]
+    recommended = result["purchase_price"]
+    base_inv = result["investment"]
+    assert result["final_purchase_price"] == recommended
+    assert base_inv["purchase_price"] == recommended
+    assert base_inv["recommended_purchase_price"] == recommended
+    sale_price = result["sale_price"]
+    rank = {"no_comprar": 0, "cautela": 1, "comprar": 2}
+
+    # Bajar el precio final de compra mejora utilidad y retorno, sin tocar el precio de venta
+    cheaper_price = round(recommended * 0.75, -5)
+    cheaper = client.patch(
+        f"/api/estimates/{estimate_id}/final-price",
+        json={"final_purchase_price": cheaper_price},
+        headers=demo_headers,
+    )
+    assert cheaper.status_code == 200, cheaper.text
+    cheap_result = cheaper.json()["result"]
+    cheap_inv = cheap_result["investment"]
+    assert cheap_result["purchase_price"] == recommended  # recomendado intacto
+    assert cheap_result["final_purchase_price"] == cheaper_price
+    assert cheap_result["sale_price"] == sale_price
+    assert cheap_inv["purchase_price"] == cheaper_price
+    assert cheap_inv["recommended_purchase_price"] == recommended
+    assert cheap_inv["price_vs_recommended_pct"] == pytest.approx(-25.0, abs=0.2)
+    assert cheap_inv["total_investment"] == pytest.approx(cheaper_price * 1.035, rel=1e-6)
+    assert cheap_inv["net_profit"] > base_inv["net_profit"]
+    assert cheap_inv["annualized_return_pct"] > base_inv["annualized_return_pct"]
+    assert rank[cheap_inv["verdict"]] >= rank[base_inv["verdict"]]
+    assert cheap_inv["required_return_pct"] == base_inv["required_return_pct"]
+    assert cheap_inv["break_even_purchase_price"] == base_inv["break_even_purchase_price"]
+
+    # Subir el precio final por encima del recomendado empeora el negocio
+    expensive_price = round(recommended * 1.30, -5)
+    expensive = client.patch(
+        f"/api/estimates/{estimate_id}/final-price",
+        json={"final_purchase_price": expensive_price},
+        headers=demo_headers,
+    )
+    assert expensive.status_code == 200, expensive.text
+    exp_result = expensive.json()["result"]
+    exp_inv = exp_result["investment"]
+    assert exp_result["sale_price"] == sale_price
+    assert exp_inv["purchase_price"] == expensive_price
+    assert exp_inv["net_profit"] < base_inv["net_profit"]
+    assert exp_inv["annualized_return_pct"] < base_inv["annualized_return_pct"]
+    assert exp_inv["price_vs_recommended_pct"] == pytest.approx(30.0, abs=0.2)
+    assert rank[exp_inv["verdict"]] <= rank[base_inv["verdict"]]
+
+    # Persistencia en el detalle y en el historial
+    detail = client.get(f"/api/estimates/{estimate_id}", headers=demo_headers)
+    assert detail.status_code == 200
+    assert detail.json()["result"]["final_purchase_price"] == expensive_price
+    assert detail.json()["result"]["investment"]["verdict"] == exp_inv["verdict"]
+    history = client.get("/api/estimates", headers=demo_headers).json()
+    summary = next(item for item in history if item["id"] == estimate_id)
+    assert summary["final_purchase_price"] == expensive_price
+    assert summary["estimate"] == recommended
+    assert summary["verdict"] == exp_inv["verdict"]
+
+    # Crear directamente con un precio final personalizado
+    custom = client.post("/api/estimates", json={**payload, "final_purchase_price": cheaper_price}, headers=demo_headers)
+    assert custom.status_code == 201, custom.text
+    custom_result = custom.json()["result"]
+    assert custom_result["final_purchase_price"] == cheaper_price
+    assert custom_result["investment"]["purchase_price"] == cheaper_price
+    assert custom_result["sale_price"] == sale_price
+
+    # Validaciones y aislamiento por organización
+    assert client.patch(
+        f"/api/estimates/{estimate_id}/final-price", json={"final_purchase_price": 0}, headers=demo_headers
+    ).status_code == 422
+    assert client.patch(
+        f"/api/estimates/{estimate_id}/final-price", json={"final_purchase_price": cheaper_price}, headers=second_org_headers
+    ).status_code == 404
+    assert client.patch(
+        "/api/estimates/999999/final-price", json={"final_purchase_price": cheaper_price}, headers=demo_headers
+    ).status_code == 404

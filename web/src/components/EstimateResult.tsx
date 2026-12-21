@@ -1,5 +1,6 @@
 "use client";
 
+import { useEffect, useState } from "react";
 import {
   AlertTriangle,
   ArrowUpRight,
@@ -8,9 +9,12 @@ import {
   ExternalLink,
   Info,
   Layers,
+  Loader2,
   MapPin,
+  RotateCcw,
   ShieldAlert,
   ShieldCheck,
+  SlidersHorizontal,
   TrendingUp,
   Waves,
   XCircle,
@@ -21,6 +25,7 @@ import {
   PAINT_LABELS,
   cx,
   formatArea,
+  formatCompactCurrency,
   formatCurrency,
   formatDate,
   formatDistance,
@@ -32,7 +37,7 @@ import {
   unitShort,
 } from "@/lib/format";
 import { RISK_LEVEL_TONE, SECURITY_LEVEL_TONE, verdictTone } from "@/lib/riskUi";
-import type { ComparableItem, Confidence, EstimateOut, Verdict, ValuationResult } from "@/lib/types";
+import type { ComparableItem, Confidence, EstimateOut, ValuationResult } from "@/lib/types";
 import { Badge } from "./ui";
 
 const CONFIDENCE_STYLES: Record<Confidence, string> = {
@@ -257,6 +262,163 @@ function RiskSection({ result }: { result: ValuationResult }) {
   );
 }
 
+/* ------------------------------------------------------------------ Precio final */
+function FinalPriceControl({
+  result,
+  finalPrice,
+  onChange,
+  pending,
+  error,
+}: {
+  result: ValuationResult;
+  finalPrice: number;
+  onChange: (price: number) => void;
+  pending: boolean;
+  error: string | null;
+}) {
+  const recommended = result.purchase_price;
+  const breakEven = result.investment.break_even_purchase_price;
+  const step = result.currency === "COP" ? 100_000 : 1_000;
+  const floorAnchor = Math.min(recommended, breakEven);
+  const ceilAnchor = Math.max(recommended, breakEven, result.market_value);
+  const min = Math.max(step, Math.floor((Math.min(floorAnchor, finalPrice) * 0.8) / step) * step);
+  const max = Math.ceil((Math.max(ceilAnchor, finalPrice) * 1.05) / step) * step;
+  const clamped = Math.max(min, Math.min(max, finalPrice));
+  const [inputText, setInputText] = useState<string>(() => formatNumber(Math.round(finalPrice)));
+
+  useEffect(() => {
+    setInputText(formatNumber(Math.round(finalPrice)));
+  }, [finalPrice]);
+
+  const deltaPct = recommended > 0 ? (finalPrice / recommended - 1) * 100 : 0;
+  const deltaAmount = finalPrice - recommended;
+  const isEqual = Math.abs(deltaPct) < 0.05;
+  const isBelow = deltaPct < -0.05;
+  const toneClass = isEqual
+    ? "border-stone-200 bg-stone-50 text-stone-600"
+    : isBelow
+      ? "border-emerald-200 bg-emerald-50 text-emerald-700"
+      : "border-amber-200 bg-amber-50 text-amber-800";
+
+  const commitInput = () => {
+    const parsed = Number(inputText.replace(/\D/g, ""));
+    if (!Number.isFinite(parsed) || parsed <= 0) {
+      setInputText(formatNumber(Math.round(finalPrice)));
+      return;
+    }
+    const rounded = Math.max(step, Math.round(parsed / step) * step);
+    setInputText(formatNumber(rounded));
+    if (rounded !== finalPrice) onChange(rounded);
+  };
+
+  return (
+    <section className="rounded-2xl border border-brand-200/70 bg-gradient-to-br from-brand-50/80 to-white p-4 shadow-card">
+      <div className="flex items-start justify-between gap-3">
+        <div className="flex items-start gap-2">
+          <span className="grid h-7 w-7 shrink-0 place-items-center rounded-lg bg-brand-900 text-white">
+            <SlidersHorizontal className="h-3.5 w-3.5" />
+          </span>
+          <div>
+            <h3 className="font-display text-[15px] font-bold text-brand-950">Precio final de compra</h3>
+            <p className="text-[11.5px] leading-snug text-stone-500">
+              Mueve la barra o escribe cuánto pagarías realmente. El veredicto y la utilidad se recalculan con este precio.
+            </p>
+          </div>
+        </div>
+        {pending && (
+          <span className="inline-flex shrink-0 items-center gap-1 text-[10.5px] font-medium text-brand-700">
+            <Loader2 className="h-3 w-3 animate-spin" /> Actualizando…
+          </span>
+        )}
+      </div>
+
+      <div className="mt-3.5 flex flex-wrap items-center gap-2">
+        <div className="relative min-w-[190px] flex-1">
+          <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-[14px] font-bold text-stone-400">$</span>
+          <input
+            type="text"
+            inputMode="numeric"
+            aria-label="Precio final de compra"
+            value={inputText}
+            onChange={(event) => setInputText(event.target.value.replace(/\D/g, ""))}
+            onBlur={commitInput}
+            onKeyDown={(event) => {
+              if (event.key === "Enter") {
+                event.preventDefault();
+                commitInput();
+              }
+            }}
+            className="h-11 w-full rounded-xl border border-stone-200 bg-white pl-7 pr-3 font-display text-[19px] font-extrabold tracking-tight text-brand-950 shadow-sm focus:border-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-500/15"
+          />
+        </div>
+        <span className="text-[11px] text-stone-400">Se redondea a {formatCurrency(step, result.currency)}</span>
+      </div>
+
+      <div className="mt-2.5 flex flex-wrap items-center gap-1.5">
+        <span className={cx("inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-[11px] font-semibold", toneClass)}>
+          {isEqual
+            ? "Igual al precio recomendado"
+            : isBelow
+              ? `${deltaPct.toFixed(1)}% por debajo del recomendado · ahorras ${formatCurrency(Math.abs(deltaAmount), result.currency)}`
+              : `+${deltaPct.toFixed(1)}% por encima del recomendado · pagas ${formatCurrency(deltaAmount, result.currency)} más`}
+        </span>
+        {!isEqual && (
+          <button
+            type="button"
+            onClick={() => onChange(recommended)}
+            className="inline-flex items-center gap-1 rounded-full border border-stone-200 bg-white px-2.5 py-1 text-[11px] font-semibold text-stone-600 transition-colors hover:border-stone-300 hover:bg-stone-50"
+          >
+            <RotateCcw className="h-3 w-3" /> Usar recomendado
+          </button>
+        )}
+        {Math.abs(finalPrice - breakEven) >= step && (
+          <button
+            type="button"
+            onClick={() => onChange(breakEven)}
+            className="inline-flex items-center rounded-full border border-stone-200 bg-white px-2.5 py-1 text-[11px] font-semibold text-stone-600 transition-colors hover:border-stone-300 hover:bg-stone-50"
+          >
+            Usar punto de equilibrio
+          </button>
+        )}
+      </div>
+
+      <div className="mt-4">
+        <input
+          type="range"
+          min={min}
+          max={max}
+          step={step}
+          value={clamped}
+          onChange={(event) => onChange(Number(event.target.value))}
+          aria-label="Ajustar precio final de compra"
+          className="h-2 w-full cursor-pointer"
+        />
+        <div className="mt-1 flex items-center justify-between text-[10px] tabular-nums text-stone-400">
+          <span>{formatCompactCurrency(min, result.currency)}</span>
+          <span>{formatCompactCurrency(max, result.currency)}</span>
+        </div>
+      </div>
+
+      <div className="mt-2.5 grid grid-cols-2 gap-2 text-[11px]">
+        <div className="rounded-xl bg-white px-3 py-2 ring-1 ring-stone-200/70">
+          <span className="block text-[10px] text-stone-400">Precio de compra recomendado</span>
+          <span className="font-semibold text-stone-800">{formatCurrency(recommended, result.currency)}</span>
+        </div>
+        <div className="rounded-xl bg-white px-3 py-2 ring-1 ring-stone-200/70">
+          <span className="block text-[10px] text-stone-400">Punto de equilibrio (utilidad 0)</span>
+          <span className="font-semibold text-stone-800">{formatCurrency(breakEven, result.currency)}</span>
+        </div>
+      </div>
+
+      {error && (
+        <p role="alert" className="mt-2.5 rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-[12px] text-rose-700">
+          {error}
+        </p>
+      )}
+    </section>
+  );
+}
+
 /* ------------------------------------------------------------------ Inversión */
 function InvestmentSection({ result, estimate }: { result: ValuationResult; estimate: EstimateOut }) {
   const inv = result.investment;
@@ -311,6 +473,14 @@ function InvestmentSection({ result, estimate }: { result: ValuationResult; esti
               <h3 className={cx("font-display text-[19px] font-extrabold leading-tight tracking-tight", verdictTitle)}>{inv.verdict_label}</h3>
             </div>
             <p className={cx("mt-1 text-[12.5px] font-medium leading-snug", verdictTitle)}>{inv.recommended_action}</p>
+            <p className="mt-2 text-[11.5px] leading-snug text-stone-500">
+              Veredicto calculado con un precio final de compra de{" "}
+              <span className="font-bold text-stone-800">{formatCurrency(inv.purchase_price, result.currency)}</span>
+              {Math.abs(inv.price_vs_recommended_pct) >= 0.05
+                ? ` (${inv.price_vs_recommended_pct > 0 ? "+" : ""}${inv.price_vs_recommended_pct.toFixed(1)}% frente al recomendado)`
+                : " (igual al recomendado)"}
+              .
+            </p>
             <p className="mt-2 text-[12px] leading-relaxed text-stone-600">{inv.summary}</p>
           </div>
         </div>
@@ -365,7 +535,7 @@ function InvestmentSection({ result, estimate }: { result: ValuationResult; esti
 
         <p className="mt-3 flex items-start gap-1.5 text-[10.5px] leading-snug text-stone-500">
           <Info className="mt-0.5 h-3 w-3 shrink-0" />
-          Veredicto asumiendo compra al precio recomendado (o por debajo) y reventa al horizonte elegido. No incluye arriendo, impuestos locales detallados ni costos de mantenimiento; es un análisis referencial para {propertyTypeLabel(estimate.property_type).toLowerCase()} con horizonte de {hLabel}.
+          Veredicto calculado con el precio final de compra indicado (por defecto, el recomendado) y reventa al horizonte elegido. El precio de venta esperado no cambia al modificar lo que pagas hoy. No incluye arriendo, impuestos locales detallados ni costos de mantenimiento; es un análisis referencial para {propertyTypeLabel(estimate.property_type).toLowerCase()} con horizonte de {hLabel}.
         </p>
       </div>
     </section>
@@ -519,10 +689,18 @@ export function EstimateResult({
   estimate,
   selectedCompId,
   onSelectComp,
+  finalPrice,
+  onFinalPriceChange,
+  finalPricePending = false,
+  finalPriceError = null,
 }: {
   estimate: EstimateOut;
   selectedCompId: string | null;
   onSelectComp: (id: string | null) => void;
+  finalPrice: number;
+  onFinalPriceChange: (price: number) => void;
+  finalPricePending?: boolean;
+  finalPriceError?: string | null;
 }) {
   const result = estimate.result;
   const inv = result.investment;
@@ -618,6 +796,14 @@ export function EstimateResult({
           )}
         </div>
       </section>
+
+      <FinalPriceControl
+        result={result}
+        finalPrice={finalPrice}
+        onChange={onFinalPriceChange}
+        pending={finalPricePending}
+        error={finalPriceError}
+      />
 
       <InvestmentSection result={result} estimate={estimate} />
 

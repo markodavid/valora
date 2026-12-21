@@ -329,6 +329,147 @@ def _risk_breakdown_item(key: str, label: str, component: dict[str, Any]) -> dic
     }
 
 
+# ----------------------------------------------------------------------------- inversión
+def analyze_investment(
+    *,
+    purchase_price: float,
+    recommended_price: float,
+    sale_price: float,
+    horizon_years: int,
+    annual_appreciation: float,
+    buy_cost: float,
+    sell_cost: float,
+    required_return: float,
+    currency: str,
+    sector_name: str,
+    risk_level: str,
+    risk_level_label: str,
+    step_total: float,
+) -> dict[str, Any]:
+    """Analiza el negocio de compra-venta para un precio de compra final dado.
+
+    `sale_price` es el precio de venta esperado al horizonte y no depende de lo que se pague hoy.
+    El veredicto compara el retorno anualizado (después de costos) contra `required_return`.
+    """
+    horizon = max(1, int(horizon_years))
+    horizon_label = "año" if horizon == 1 else "años"
+    total_investment = purchase_price * (1.0 + buy_cost)
+    sale_costs = sale_price * sell_cost
+    net_sale_proceeds = sale_price - sale_costs
+    net_profit = net_sale_proceeds - total_investment
+    total_return = net_profit / total_investment if total_investment > 0 else 0.0
+    annualized_return = (1.0 + total_return) ** (1.0 / horizon) - 1.0 if total_return > -1.0 else -1.0
+    spread = annualized_return - required_return
+    break_even_purchase = net_sale_proceeds / (1.0 + buy_cost) if (1.0 + buy_cost) > 0 else purchase_price
+    price_vs_recommended = (purchase_price / recommended_price - 1.0) if recommended_price > 0 else 0.0
+
+    if spread >= 0.0:
+        verdict = "comprar"
+        if risk_level == "alto":
+            verdict_label = "Buen negocio, pero con riesgo alto"
+            recommended_action = (
+                "Los números respaldan la compra a este precio, aunque el riesgo es alto: verifica el riesgo con un experto "
+                "y mantén un margen de seguridad."
+            )
+        else:
+            verdict_label = "Buen negocio: comprar"
+            recommended_action = "Los números respaldan la compra a este precio (o por debajo)."
+    elif spread >= -0.02:
+        verdict = "cautela"
+        verdict_label = "Negocio ajustado: comprar con cautela"
+        recommended_action = "Solo tiene sentido si se negocia por debajo de este precio o si mejoran las condiciones del inmueble."
+    else:
+        verdict = "no_comprar"
+        verdict_label = "No recomendado: no comprar para este horizonte"
+        recommended_action = "El retorno esperado no compensa el riesgo y los costos de transacción en el horizonte elegido."
+
+    risk_hint = ""
+    if risk_level == "alto":
+        risk_hint = " El riesgo de la ubicación es alto; el retorno exigido incluye una prima adicional."
+
+    summary_text = (
+        f"Con un precio final de compra de {_money(purchase_price, currency)}, un horizonte de {horizon} {horizon_label} "
+        f"y una plusvalía anual esperada de {annual_appreciation * 100:.1f}%, el precio de venta estimado es {_money(sale_price, currency)}. "
+        f"Tras costos de compra ({buy_cost * 100:.1f}%) y venta ({sell_cost * 100:.1f}%), la utilidad neta sería "
+        f"{_money(net_profit, currency)} sobre una inversión total de {_money(total_investment, currency)} "
+        f"({annualized_return * 100:.1f}% anualizado, frente a un retorno exigido de {required_return * 100:.1f}%).{risk_hint}"
+    )
+    reasons = [
+        (
+            f"Precio final de compra: {_money(purchase_price, currency)} "
+            f"({price_vs_recommended * 100:+.1f}% frente al precio recomendado de {_money(recommended_price, currency)})."
+        ),
+        f"Plusvalía anual esperada del sector ({sector_name}): {annual_appreciation * 100:.1f}% durante {horizon} {horizon_label}.",
+        f"Costos de transacción estimados: compra {buy_cost * 100:.1f}% y venta {sell_cost * 100:.1f}%.",
+        (
+            f"Retorno anualizado esperado {annualized_return * 100:.1f}% frente a un retorno exigido de "
+            f"{required_return * 100:.1f}% (brecha {spread * 100:+.1f} puntos porcentuales)."
+        ),
+        f"Precio de compra máximo para no perder dinero en el horizonte: {_money(break_even_purchase, currency)}.",
+    ]
+    return {
+        "horizon_years": horizon,
+        "annual_appreciation_pct": round(annual_appreciation * 100, 2),
+        "buy_cost_pct": round(buy_cost * 100, 2),
+        "sell_cost_pct": round(sell_cost * 100, 2),
+        "recommended_purchase_price": round_to(recommended_price, step_total),
+        "purchase_price": purchase_price,
+        "price_vs_recommended_pct": round(price_vs_recommended * 100, 2),
+        "total_investment": round(total_investment, 2),
+        "sale_price": sale_price,
+        "sale_costs": round(sale_costs, 2),
+        "net_sale_proceeds": round(net_sale_proceeds, 2),
+        "net_profit": round(net_profit, 2),
+        "total_return_pct": round(total_return * 100, 2),
+        "annualized_return_pct": round(annualized_return * 100, 2),
+        "required_return_pct": round(required_return * 100, 2),
+        "spread_pp": round(spread * 100, 2),
+        "break_even_purchase_price": round_to(break_even_purchase, step_total),
+        "verdict": verdict,
+        "verdict_label": verdict_label,
+        "recommended_action": recommended_action,
+        "summary": summary_text,
+        "reasons": reasons,
+        "risk_level": risk_level,
+        "risk_level_label": risk_level_label,
+    }
+
+
+def reassess_final_price(result: dict[str, Any], final_purchase_price: float) -> dict[str, Any]:
+    """Recalcula el análisis de inversión con un precio final de compra distinto.
+
+    Mantiene valor de mercado, riesgo, precio de venta estimado, plusvalía, horizonte y costos;
+    solo cambia lo que se paga hoy por el inmueble y, con ello, la utilidad, el retorno y el veredicto.
+    """
+    if final_purchase_price <= 0:
+        raise ValueError("El precio final de compra debe ser mayor que cero.")
+    currency = str(result.get("currency", "COP"))
+    step_total, _ = _rounding_steps(currency)
+    price = max(step_total, round_to(float(final_purchase_price), step_total))
+    inv = result.get("investment") or {}
+    recommended = float(result.get("purchase_price") or inv.get("recommended_purchase_price") or price)
+    sale_price = float(result.get("sale_price") or inv.get("sale_price") or 0.0)
+    investment = analyze_investment(
+        purchase_price=price,
+        recommended_price=recommended,
+        sale_price=sale_price,
+        horizon_years=int(inv.get("horizon_years") or 3),
+        annual_appreciation=float(inv.get("annual_appreciation_pct") or 0.0) / 100.0,
+        buy_cost=float(inv.get("buy_cost_pct") or 0.0) / 100.0,
+        sell_cost=float(inv.get("sell_cost_pct") or 0.0) / 100.0,
+        required_return=float(inv.get("required_return_pct") or 0.0) / 100.0,
+        currency=currency,
+        sector_name=str((result.get("sector") or {}).get("name") or "Zona"),
+        risk_level=str(inv.get("risk_level") or (result.get("risk") or {}).get("risk_level") or "medio"),
+        risk_level_label=str(inv.get("risk_level_label") or "Riesgo medio"),
+        step_total=step_total,
+    )
+    new_result = dict(result)
+    new_result["investment"] = investment
+    new_result["final_purchase_price"] = price
+    return new_result
+
+
 # ----------------------------------------------------------------------------- motor
 def valuate(
     city: City,
@@ -539,64 +680,26 @@ def valuate(
     sell_cost = float(getattr(city, "sell_cost_pct", 0.04) or 0.0)
     base_hurdle = float(getattr(city, "base_hurdle_pct", 0.05) or 0.05)
 
-    total_investment = purchase_price * (1.0 + buy_cost)
-    sale_costs = sale_price * sell_cost
-    net_sale_proceeds = sale_price - sale_costs
-    net_profit = net_sale_proceeds - total_investment
-    total_return = net_profit / total_investment if total_investment > 0 else 0.0
-    annualized_return = (1.0 + total_return) ** (1.0 / horizon) - 1.0 if total_return > -1.0 else -1.0
     required_return = (
         base_hurdle
         + GEO_RETURN_PREMIUM.get(geological["level"], 0.0)
         + SECURITY_RETURN_PREMIUM.get(security["level"], 0.0)
     )
-    spread = annualized_return - required_return
-    break_even_purchase = net_sale_proceeds / (1.0 + buy_cost) if (1.0 + buy_cost) > 0 else purchase_price
-
-    if spread >= 0.0:
-        verdict = "comprar"
-        if risk["risk_level"] == "alto":
-            verdict_label = "Buen negocio, pero con riesgo alto"
-            recommended_action = (
-                "Los números respaldan la compra, aunque el riesgo es alto: paga como máximo el precio recomendado, "
-                "verifica el riesgo con un experto y mantén un margen de seguridad."
-            )
-        else:
-            verdict_label = "Buen negocio: comprar"
-            recommended_action = "Los números respaldan la compra al precio recomendado o por debajo."
-    elif spread >= -0.02:
-        verdict = "cautela"
-        verdict_label = "Negocio ajustado: comprar con cautela"
-        recommended_action = "Solo tiene sentido si se negocia por debajo del precio de compra recomendado o si mejoran las condiciones del inmueble."
-    else:
-        verdict = "no_comprar"
-        verdict_label = "No recomendado: no comprar para este horizonte"
-        recommended_action = "El retorno esperado no compensa el riesgo y los costos de transacción en el horizonte elegido."
-
-    risk_hint = ""
-    if risk["risk_level"] == "alto":
-        risk_hint = " El riesgo de la ubicación es alto; el retorno exigido incluye una prima adicional."
-
-    summary_text = (
-        f"Con un horizonte de {horizon} {'año' if horizon == 1 else 'años'} y una plusvalía anual esperada de "
-        f"{appreciation * 100:.1f}%, el precio de venta estimado es {_money(sale_price, city.currency)}. "
-        f"Tras costos de compra ({buy_cost * 100:.1f}%) y venta ({sell_cost * 100:.1f}%), la utilidad neta sería "
-        f"{_money(net_profit, city.currency)} sobre una inversión total de {_money(total_investment, city.currency)} "
-        f"({annualized_return * 100:.1f}% anualizado, frente a un retorno exigido de {required_return * 100:.1f}%).{risk_hint}"
+    investment = analyze_investment(
+        purchase_price=purchase_price,
+        recommended_price=purchase_price,
+        sale_price=sale_price,
+        horizon_years=horizon,
+        annual_appreciation=appreciation,
+        buy_cost=buy_cost,
+        sell_cost=sell_cost,
+        required_return=required_return,
+        currency=city.currency,
+        sector_name=sector_snapshot["name"],
+        risk_level=risk["risk_level"],
+        risk_level_label=risk["risk_level_label"],
+        step_total=step_total,
     )
-    reasons = [
-        f"Plusvalía anual esperada del sector ({sector_snapshot['name']}): {appreciation * 100:.1f}% durante {horizon} {'año' if horizon == 1 else 'años'}.",
-        (
-            f"Descuento por riesgo combinado: {combined_pct:.1f}% "
-            f"(geológico {geological['discount_pct']:.1f}% + seguridad {security['discount_pct']:.1f}%)."
-        ),
-        f"Costos de transacción estimados: compra {buy_cost * 100:.1f}% y venta {sell_cost * 100:.1f}%.",
-        (
-            f"Retorno anualizado esperado {annualized_return * 100:.1f}% frente a un retorno exigido de "
-            f"{required_return * 100:.1f}% (brecha {spread * 100:+.1f} puntos porcentuales)."
-        ),
-        f"Precio de compra máximo para no perder dinero en el horizonte: {_money(break_even_purchase, city.currency)}.",
-    ]
 
     if geological["level"] == "alto":
         warnings.append(
@@ -676,32 +779,10 @@ def valuate(
         "purchase_low": purchase_low,
         "purchase_high": purchase_high,
         "purchase_price_per_local_unit": round(price_per_local_unit(purchase_ppsqm, city), 2),
+        "final_purchase_price": purchase_price,
         "sale_price": sale_price,
         "sale_price_per_local_unit": round(price_per_local_unit(sale_ppsqm, city), 2),
-        "investment": {
-            "horizon_years": horizon,
-            "annual_appreciation_pct": round(appreciation * 100, 2),
-            "buy_cost_pct": round(buy_cost * 100, 2),
-            "sell_cost_pct": round(sell_cost * 100, 2),
-            "purchase_price": purchase_price,
-            "total_investment": round(total_investment, 2),
-            "sale_price": sale_price,
-            "sale_costs": round(sale_costs, 2),
-            "net_sale_proceeds": round(net_sale_proceeds, 2),
-            "net_profit": round(net_profit, 2),
-            "total_return_pct": round(total_return * 100, 2),
-            "annualized_return_pct": round(annualized_return * 100, 2),
-            "required_return_pct": round(required_return * 100, 2),
-            "spread_pp": round(spread * 100, 2),
-            "break_even_purchase_price": round_to(break_even_purchase, step_total),
-            "verdict": verdict,
-            "verdict_label": verdict_label,
-            "recommended_action": recommended_action,
-            "summary": summary_text,
-            "reasons": reasons,
-            "risk_level": risk["risk_level"],
-            "risk_level_label": risk["risk_level_label"],
-        },
+        "investment": investment,
         "requested_radius_m": requested_radius,
         "effective_radius_m": round(effective_radius, 1),
         "comps_considered": len(scored),

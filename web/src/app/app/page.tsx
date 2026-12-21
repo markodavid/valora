@@ -106,6 +106,9 @@ export default function WorkspacePage() {
   const [selectedCompId, setSelectedCompId] = useState<string | null>(null);
   const [history, setHistory] = useState<EstimateSummary[]>([]);
   const [historyLoading, setHistoryLoading] = useState(false);
+  const [pendingFinalPrice, setPendingFinalPrice] = useState<number | null>(null);
+  const [finalPricePending, setFinalPricePending] = useState(false);
+  const [finalPriceError, setFinalPriceError] = useState<string | null>(null);
 
   // Riesgo y capas del mapa
   const [riskZones, setRiskZones] = useState<RiskZone[]>([]);
@@ -118,6 +121,8 @@ export default function WorkspacePage() {
   const resultAnchorRef = useRef<HTMLDivElement | null>(null);
   const formAnchorRef = useRef<HTMLDivElement | null>(null);
   const panelScrollRef = useRef<HTMLDivElement | null>(null);
+  const finalPriceTimerRef = useRef<number | null>(null);
+  const finalPriceSeqRef = useRef(0);
 
   const city = useMemo(() => cities.find((item) => item.code === cityCode) ?? null, [cities, cityCode]);
   const ui = cityUI(city?.code ?? "bogota");
@@ -161,7 +166,63 @@ export default function WorkspacePage() {
     void loadHistory();
   }, [loadHistory]);
 
+  const cancelFinalPriceUpdate = useCallback(() => {
+    if (finalPriceTimerRef.current !== null) {
+      window.clearTimeout(finalPriceTimerRef.current);
+      finalPriceTimerRef.current = null;
+    }
+    finalPriceSeqRef.current += 1;
+    setPendingFinalPrice(null);
+    setFinalPricePending(false);
+    setFinalPriceError(null);
+  }, []);
+
+  // Si cambia la estimación activa (nueva, historial, cambio de ciudad), descarta ajustes pendientes.
+  useEffect(() => {
+    cancelFinalPriceUpdate();
+    return () => {
+      if (finalPriceTimerRef.current !== null) {
+        window.clearTimeout(finalPriceTimerRef.current);
+        finalPriceTimerRef.current = null;
+      }
+    };
+  }, [estimate?.id, cancelFinalPriceUpdate]);
+
+  const handleFinalPriceChange = useCallback(
+    (price: number) => {
+      if (!estimate || !Number.isFinite(price) || price <= 0) return;
+      const targetId = estimate.id;
+      const seq = finalPriceSeqRef.current + 1;
+      finalPriceSeqRef.current = seq;
+      setPendingFinalPrice(price);
+      setFinalPricePending(true);
+      setFinalPriceError(null);
+      if (finalPriceTimerRef.current !== null) window.clearTimeout(finalPriceTimerRef.current);
+      finalPriceTimerRef.current = window.setTimeout(async () => {
+        try {
+          const updated = await api<EstimateOut>(`/api/estimates/${targetId}/final-price`, {
+            method: "PATCH",
+            body: { final_purchase_price: price },
+          });
+          if (seq !== finalPriceSeqRef.current) return;
+          setEstimate((previous) => (previous && previous.id === updated.id ? updated : previous));
+          setPendingFinalPrice(null);
+          void loadHistory();
+        } catch (error) {
+          if (seq !== finalPriceSeqRef.current) return;
+          setFinalPriceError(
+            error instanceof ApiError ? error.message : "No se pudo actualizar el precio final de compra. Intenta de nuevo.",
+          );
+        } finally {
+          if (seq === finalPriceSeqRef.current) setFinalPricePending(false);
+        }
+      }, 180);
+    },
+    [estimate, loadHistory],
+  );
+
   const applyEstimateDetail = useCallback((detail: EstimateOut) => {
+    cancelFinalPriceUpdate();
     setMode("estimate");
     setCenter({ lat: detail.lat, lng: detail.lng });
     setLocationSectorId(detail.sector_id ? String(detail.sector_id) : detail.input.sector_id ? String(detail.input.sector_id) : "");
@@ -171,7 +232,7 @@ export default function WorkspacePage() {
     setEstimateStale(false);
     setSelectedCompId(null);
     setFitSignal((value) => value + 1);
-  }, []);
+  }, [cancelFinalPriceUpdate]);
 
   // Cambio de ciudad (o carga inicial): resetear o aplicar estimación pendiente del historial
   useEffect(() => {
@@ -837,7 +898,15 @@ export default function WorkspacePage() {
                       <SlidersHorizontal className="h-3.5 w-3.5" /> Editar datos
                     </button>
                   </div>
-                  <EstimateResult estimate={estimate} selectedCompId={selectedCompId} onSelectComp={selectComp} />
+                  <EstimateResult
+                    estimate={estimate}
+                    selectedCompId={selectedCompId}
+                    onSelectComp={selectComp}
+                    finalPrice={pendingFinalPrice ?? estimate.result.investment.purchase_price}
+                    onFinalPriceChange={handleFinalPriceChange}
+                    finalPricePending={finalPricePending}
+                    finalPriceError={finalPriceError}
+                  />
                 </div>
               ) : (
                 <div className="rounded-2xl border border-dashed border-brand-200 bg-brand-50/50 p-4">
@@ -889,7 +958,9 @@ export default function WorkspacePage() {
                             </span>
                           </span>
                           <span className="shrink-0 text-right">
-                            <span className="block font-display text-[13.5px] font-extrabold text-brand-950">{formatCompactCurrency(item.estimate, item.currency)}</span>
+                            <span className="block font-display text-[13.5px] font-extrabold text-brand-950" title="Precio final de compra">
+                              {formatCompactCurrency(item.final_purchase_price ?? item.estimate, item.currency)}
+                            </span>
                             <span className="mt-0.5 flex items-center justify-end gap-1 text-[10.5px] text-stone-400">
                               <span className={cx("h-1.5 w-1.5 rounded-full", verdictTone(item.verdict).dot)} />
                               {verdictTone(item.verdict).short} · {item.comps_used} comp.

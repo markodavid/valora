@@ -5,10 +5,11 @@ from sqlalchemy.orm import Session, selectinload
 from ..database import get_db
 from ..deps import get_current_user
 from ..models import City, Estimate, Property, RiskZone, Sector, User
-from ..schemas import EstimateOut, EstimateRequest, EstimateSummary, ValuationResult
+from ..schemas import EstimateOut, EstimateRequest, EstimateSummary, FinalPriceRequest, ValuationResult
 from ..services.valuation import (
     area_to_local,
     area_to_m2,
+    reassess_final_price,
     type_label,
     valuate,
 )
@@ -120,10 +121,11 @@ def create_estimate(
             risk_zones=risk_zones,
             horizon_years=payload.horizon_years,
         )
+        if payload.final_purchase_price is not None:
+            result = reassess_final_price(result, payload.final_purchase_price)
+        result_clean = ValuationResult.model_validate(result).model_dump(mode="json")
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
-
-    result_clean = ValuationResult.model_validate(result).model_dump(mode="json")
     resolved_sector_id = result_clean.get("sector", {}).get("id") if result_clean.get("sector") else None
     resolved_sector = db.get(Sector, resolved_sector_id) if resolved_sector_id else None
     unit_label = "ft²" if city.area_unit == "sqft" else "m²"
@@ -185,6 +187,7 @@ def list_estimates(
                 "area_unit": city.area_unit,
                 "currency": row.currency,
                 "estimate": result.get("purchase_price", result.get("estimate", 0)),
+                "final_purchase_price": result.get("final_purchase_price", result.get("purchase_price", result.get("estimate", 0))),
                 "low": result.get("purchase_low", result.get("low", 0)),
                 "high": result.get("purchase_high", result.get("high", 0)),
                 "market_value": result.get("market_value", result.get("estimate", 0)),
@@ -211,4 +214,34 @@ def get_estimate(
     )
     if row is None:
         raise HTTPException(status_code=404, detail="Estimación no encontrada.")
+    return _estimate_out(row, row.city)
+
+
+@router.patch("/{estimate_id}/final-price", response_model=EstimateOut)
+def update_final_purchase_price(
+    estimate_id: int,
+    payload: FinalPriceRequest,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> dict:
+    """Recalcula y guarda el veredicto de negocio con un precio final de compra elegido."""
+    row = db.scalar(
+        select(Estimate)
+        .options(selectinload(Estimate.city), selectinload(Estimate.sector))
+        .where(Estimate.id == estimate_id, Estimate.org_id == user.org_id)
+    )
+    if row is None:
+        raise HTTPException(status_code=404, detail="Estimación no encontrada.")
+    try:
+        new_result = reassess_final_price(row.result, payload.final_purchase_price)
+        result_clean = ValuationResult.model_validate(new_result).model_dump(mode="json")
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+    new_input = dict(row.input or {})
+    new_input["final_purchase_price"] = result_clean["final_purchase_price"]
+    row.result = result_clean
+    row.input = new_input
+    db.commit()
+    db.refresh(row)
     return _estimate_out(row, row.city)

@@ -152,7 +152,9 @@ class InvestmentAnalysis(BaseModel):
     annual_appreciation_pct: float
     buy_cost_pct: float
     sell_cost_pct: float
-    purchase_price: float
+    recommended_purchase_price: float = 0.0
+    purchase_price: float = Field(description="Precio final de compra usado en el análisis de inversión")
+    price_vs_recommended_pct: float = 0.0
     total_investment: float
     sale_price: float
     sale_costs: float
@@ -257,6 +259,11 @@ class EstimateRequest(BaseModel):
     stratum: int | None = Field(default=None, ge=1, le=6)
     radius_m: float | None = Field(default=None, ge=100, le=15000)
     horizon_years: int = Field(default=3, ge=1, le=15, description="Horizonte de inversión para el precio de venta y el veredicto")
+    final_purchase_price: float | None = Field(
+        default=None,
+        gt=0,
+        description="Precio final de compra a evaluar. Si se omite, se usa el precio de compra recomendado.",
+    )
     label: str | None = Field(default=None, max_length=200)
 
     @field_validator("property_type")
@@ -348,9 +355,14 @@ class ValuationResult(BaseModel):
     purchase_low: float
     purchase_high: float
     purchase_price_per_local_unit: float
+    final_purchase_price: float = Field(description="Precio final de compra con el que se evalúa el negocio (por defecto, el recomendado)")
     sale_price: float = Field(description="Precio de venta estimado al horizonte de inversión")
     sale_price_per_local_unit: float
     investment: InvestmentAnalysis
+
+
+class FinalPriceRequest(BaseModel):
+    final_purchase_price: float = Field(gt=0, le=1e13, description="Precio final de compra que se pagaría por el inmueble")
 
 
 class EstimateOut(BaseModel):
@@ -381,6 +393,7 @@ class EstimateSummary(BaseModel):
     area_unit: str
     currency: str
     estimate: float = Field(description="Precio de compra recomendado")
+    final_purchase_price: float = 0.0
     low: float
     high: float
     market_value: float

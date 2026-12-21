@@ -18,7 +18,10 @@ Capturas tomadas de la aplicación en ejecución (cuenta demo, diciembre de 2026
 | **Comparables y fuentes: scraping en vivo + CSV** | **Catálogo de comparables** |
 | ![Comparables y fuentes](docs/screenshots/08-comparables-fuentes.png) | ![Catálogo de comparables](docs/screenshots/09-catalogo-comparables.png) |
 
-Más capturas: [desglose de un lote](docs/screenshots/07-lote-desglose.png) · [vista móvil: panel](docs/screenshots/10-movil-panel.png) · [vista móvil: mapa](docs/screenshots/11-movil-mapa.png).
+| **Precio final de compra y veredicto (Cali, Siloé)** | **Desglose de un lote (Funza)** |
+| ![Simulador de precio final de compra con barra deslizable](docs/screenshots/12-precio-final-compra.png) | ![Desglose de un lote en Funza](docs/screenshots/07-lote-desglose.png) |
+
+Más capturas: [vista móvil: panel](docs/screenshots/10-movil-panel.png) · [vista móvil: mapa](docs/screenshots/11-movil-mapa.png).
 
 ## Arquitectura
 
@@ -43,7 +46,7 @@ Deliberadamente no muestra cada router, componente React ni prueba; el detalle d
 | Base de datos | SQLite por defecto (cero configuración); compatible con PostgreSQL vía `DATABASE_URL` |
 | Scraping | `httpx` + parsers de JSON estructurado (Fincaraiz y Estately activos) |
 | Auth | JWT (HS256) + PBKDF2-SHA256 (stdlib) |
-| Pruebas | `pytest` (28 pruebas de backend) + verificación E2E con Playwright sobre Chrome real |
+| Pruebas | `pytest` (30 pruebas de backend) + verificación E2E con Playwright sobre Chrome real |
 
 ```
 real_estate/
@@ -159,8 +162,9 @@ cd api
   - Radio de búsqueda de comparables y **horizonte de inversión** (1, 3 o 5 años).
 - **Resultado**:
   - **Precio de compra recomendado** con rango, confianza, valor de mercado sin riesgo, descuento por riesgo y venta estimada.
-  - **Precio de venta estimado** al horizonte, utilidad neta, inversión total, retorno anualizado vs. retorno exigido, brecha, costos de venta y punto de equilibrio.
-  - **Veredicto**: «Buen negocio: comprar», «Negocio ajustado: comprar con cautela», «No recomendado: no comprar para este horizonte» (o «Buen negocio, pero con riesgo alto»), con explicación y motivos.
+  - **Precio final de compra (simulador)**: barra deslizable + campo numérico para fijar cuánto se pagaría realmente por el inmueble. Arranca en el precio recomendado y recalcula en vivo utilidad, retorno, brecha y **veredicto**; muestra si estás por debajo o por encima del recomendado, el ahorro/sobreprecio, accesos rápidos a «Usar recomendado» y «Usar punto de equilibrio», y guarda el precio final en la estimación y su historial.
+  - **Precio de venta estimado** al horizonte (no cambia al mover el precio final de compra), utilidad neta, inversión total, retorno anualizado vs. retorno exigido, brecha, costos de venta y punto de equilibrio.
+  - **Veredicto**: «Buen negocio: comprar», «Negocio ajustado: comprar con cautela», «No recomendado: no comprar para este horizonte» (o «Buen negocio, pero con riesgo alto»), calculado con el precio final de compra elegido y con explicación y motivos.
   - **Riesgo de la ubicación**: fichas de riesgo geológico y seguridad (nivel, zona, intensidad, índice de seguridad, descuento y fuente), descuento combinado y fórmula.
   - **Desglose** de todos los ajustes: atributos, luego riesgo geológico y seguridad, con valor de mercado y precio de compra.
   - **Comparables usados** con peso, precio ajustado y enlace a la publicación; se resaltan en el mapa y el mapa vuela hacia ellos.
@@ -236,21 +240,24 @@ Cada punto se evalúa contra las zonas de la ciudad (`risk_zones`):
 
 > **Datos de riesgo = demo ilustrativos.** Las trazas de fallas (Usme, Soacha y Torca en Bogotá; Cali y Aguablanca en Cali; Subachoque en Funza), el corredor del río White en Indianápolis y los índices de seguridad por sector fueron construidos para demostrar el flujo. No son datos oficiales. Antes de un uso real deben reemplazarse por SGC, FEMA/USGS, Policía Nacional, DANE y autoridades locales; la arquitectura de zonas ya está preparada para ello (solo se reemplazan los registros de `risk_zones`).
 
-### 4.3 Precio de venta y veredicto de negocio
+### 4.3 Precio de venta y veredicto de negocio (con precio final de compra)
 
-Con `P` = precio de compra recomendado, `g` = plusvalía anual esperada del sector, `h` = horizonte (años), `c_c` = costo de compra, `c_v` = costo de venta:
+El valor de mercado y el riesgo determinan el **precio de compra recomendado**; el usuario puede fijar después un **precio final de compra** `P` distinto (lo que realmente pagaría) con la barra deslizable del resultado. El análisis de inversión se evalúa con ese `P`; el precio de venta esperado y el punto de equilibrio no dependen de lo que se pague hoy.
+
+Con `P` = precio final de compra (por defecto, el recomendado), `P_rec` = precio de compra recomendado, `g` = plusvalía anual esperada del sector, `h` = horizonte (años), `c_c` = costo de compra, `c_v` = costo de venta:
 
 ```
-precio_venta   = P × (1 + g)^h                       (redondeado al paso de la moneda)
-inversión      = P × (1 + c_c)
-costos_venta   = precio_venta × c_v
-ingreso_neto   = precio_venta − costos_venta
-utilidad_neta  = ingreso_neto − inversión
-retorno_total  = utilidad_neta / inversión
-retorno_anual  = (1 + retorno_total)^(1/h) − 1
-retorno_exigido = base + prima_geológica + prima_seguridad
-brecha         = retorno_anual − retorno_exigido
+precio_venta     = P_rec × (1 + g)^h                 (redondeado; no depende del precio pagado)
+inversión        = P × (1 + c_c)
+costos_venta     = precio_venta × c_v
+ingreso_neto     = precio_venta − costos_venta
+utilidad_neta    = ingreso_neto − inversión
+retorno_total    = utilidad_neta / inversión
+retorno_anual    = (1 + retorno_total)^(1/h) − 1
+retorno_exigido  = base + prima_geológica + prima_seguridad
+brecha           = retorno_anual − retorno_exigido
 precio_equilibrio = ingreso_neto / (1 + c_c)         (máximo a pagar para no perder)
+variación_vs_recomendado = (P / P_rec − 1) × 100
 ```
 
 | Ciudad | Costo de compra | Costo de venta | Retorno base exigido |
@@ -258,13 +265,15 @@ precio_equilibrio = ingreso_neto / (1 + c_c)         (máximo a pagar para no pe
 | Bogotá, Cali, Funza | 3.5% (notaría, registro, documentos) | 4.0% (comisión + impuestos/otros) | 5.0% |
 | Indianápolis | 2.5% (cierre) | 5.0% (comisiones) | 5.0% |
 
-**Veredicto** (`investment.verdict`):
+**Veredicto** (`investment.verdict`), recalculado para cada precio final:
 
 - `comprar` — «Buen negocio: comprar» si `brecha ≥ 0`. Si el riesgo combinado es alto, la etiqueta es «Buen negocio, pero con riesgo alto» y se recomienda verificar el riesgo con un experto.
-- `cautela` — «Negocio ajustado: comprar con cautela» si `−2 pp ≤ brecha < 0`: solo tiene sentido si se negocia por debajo del precio recomendado o se mejoran las condiciones del inmueble.
+- `cautela` — «Negocio ajustado: comprar con cautela» si `−2 pp ≤ brecha < 0`: solo tiene sentido si se negocia por debajo de ese precio o se mejoran las condiciones del inmueble.
 - `no_comprar` — «No recomendado: no comprar para este horizonte» si `brecha < −2 pp`.
 
-El cálculo asume compra al precio recomendado (o por debajo) y reventa al horizonte elegido. **No incluye arriendo, impuestos locales detallados ni costos de mantenimiento**; la plusvalía `g`, los costos y el retorno base son parámetros del modelo (semilla y `City`/`Sector`) calibrables por ciudad.
+En la UI, la barra deslizable y el campo numérico parten del precio recomendado; al cambiarlos se llama a `PATCH /api/estimates/{id}/final-price` (con un pequeño debounce) y se actualizan el veredicto, la utilidad, el retorno y el historial. El servidor redondea el precio final al paso de la moneda (100.000 COP o 1.000 USD). Ejemplo con la semilla: en Cali (Siloé), bajar el precio final de 439,4 M a 351,5 M COP (−20%) convierte un «No recomendado» (retorno 2,3% vs. 10,0% exigido) en «Buen negocio, pero con riesgo alto» (retorno 10,2%).
+
+**No incluye arriendo, impuestos locales detallados ni costos de mantenimiento**; la plusvalía `g`, los costos y el retorno base son parámetros del modelo (semilla y `City`/`Sector`) calibrables por ciudad. El cálculo es referencial y no constituye asesoría financiera personalizada.
 
 ### 4.4 Lotes
 
@@ -364,7 +373,8 @@ Autenticación: `Authorization: Bearer <token>`. Documentación completa en `/do
 | GET | `/api/properties/nearby` | Propiedades dentro de un radio con filtros y distancia |
 | GET | `/api/properties` | Catálogo paginado (ciudad, fuente, tipo, texto) |
 | GET | `/api/properties/{id}` | Detalle de una propiedad visible |
-| POST | `/api/estimates` | Calcula y guarda valoración, riesgo, compra, venta y veredicto |
+| POST | `/api/estimates` | Calcula y guarda valoración, riesgo, compra, venta y veredicto (acepta `final_purchase_price` opcional) |
+| PATCH | `/api/estimates/{id}/final-price` | Fija el precio final de compra y recalcula/guarda el veredicto de negocio |
 | GET | `/api/estimates` | Historial de la organización con veredicto y precio de compra |
 | GET | `/api/estimates/{id}` | Detalle completo de una estimación |
 | GET | `/api/sources` | Registro de fuentes y notas legales (pública) |
@@ -393,8 +403,9 @@ Campos clave de `result`:
 - `market_value`, `estimate`, `low`, `high`, `price_per_local_unit`: valor de mercado por comparables (sin riesgo).
 - `risk`: `geological`, `security`, `combined_discount_pct`, `risk_level`.
 - `purchase_price`, `purchase_low`, `purchase_high`, `purchase_price_per_local_unit`: precio de compra recomendado.
-- `sale_price`, `sale_price_per_local_unit`: precio de venta estimado al horizonte.
-- `investment`: `horizon_years`, `annual_appreciation_pct`, `buy_cost_pct`, `sell_cost_pct`, `total_investment`, `sale_costs`, `net_sale_proceeds`, `net_profit`, `total_return_pct`, `annualized_return_pct`, `required_return_pct`, `spread_pp`, `break_even_purchase_price`, `verdict`, `verdict_label`, `recommended_action`, `summary`, `reasons`.
+- `final_purchase_price`: precio final de compra con el que se evalúa el negocio (por defecto coincide con `purchase_price`; se actualiza con `PATCH /api/estimates/{id}/final-price`).
+- `sale_price`, `sale_price_per_local_unit`: precio de venta estimado al horizonte (independiente del precio final pagado).
+- `investment`: `horizon_years`, `annual_appreciation_pct`, `buy_cost_pct`, `sell_cost_pct`, `recommended_purchase_price`, `purchase_price` (precio final evaluado), `price_vs_recommended_pct`, `total_investment`, `sale_costs`, `net_sale_proceeds`, `net_profit`, `total_return_pct`, `annualized_return_pct`, `required_return_pct`, `spread_pp`, `break_even_purchase_price`, `verdict`, `verdict_label`, `recommended_action`, `summary`, `reasons`.
 - `breakdown` (incluye `geological_risk` y `security_risk`), `comparables`, `warnings`.
 
 `horizon_years` admite 1–15 (la UI ofrece 1, 3 y 5; por defecto 3).
@@ -437,16 +448,17 @@ Para escalar a más publicaciones conviene PostgreSQL + PostGIS (consultas `ST_D
 ## 9. Pruebas y verificación
 
 ```bash
-cd api && .venv/bin/python -m pytest -q    # 28 passed
+cd api && .venv/bin/python -m pytest -q    # 30 passed
 cd web && npx tsc --noEmit && npm run lint && npm run build
 ```
 
 - **Backend** (`api/tests/`):
-  - `test_valuation.py`: unidades, cuantiles, rango, ajustes por atributos, ampliación de radio, ausencia de comparables, Indianápolis ft², descuento por riesgo, fórmula de compra/venta/inversión, veredicto favorable y desfavorable, desglose de lote (solo área + riesgo).
-  - `test_api.py`: auth, registro y conflicto, 4 ciudades, sectores, zonas de riesgo y evaluación de puntos (Cali Siloé riesgo alto vs. Granada seguro; Funza seguridad media), estimaciones en Bogotá, Cali, Funza e Indianápolis (construidos y lotes), validaciones, horizonte configurable, aislamiento entre organizaciones, scraping planificado rechazado, CSV + fila inválida + privacidad, plantilla, miembros y permisos.
+  - `test_valuation.py`: unidades, cuantiles, rango, ajustes por atributos, ampliación de radio, ausencia de comparables, Indianápolis ft², descuento por riesgo, fórmula de compra/venta/inversión, veredicto favorable y desfavorable, desglose de lote (solo área + riesgo) y re-evaluación con precio final de compra (precio recomendado por defecto, venta y punto de equilibrio invariantes, veredicto que mejora al bajar el precio y empeora al subirlo).
+  - `test_api.py`: auth, registro y conflicto, 4 ciudades, sectores, zonas de riesgo y evaluación de puntos (Cali Siloé riesgo alto vs. Granada seguro; Funza seguridad media), estimaciones en Bogotá, Cali, Funza e Indianápolis (construidos y lotes), validaciones, horizonte configurable, `PATCH /api/estimates/{id}/final-price` con persistencia en detalle e historial, creación con precio final personalizado, aislamiento entre organizaciones, scraping planificado rechazado, CSV + fila inválida + privacidad, plantilla, miembros y permisos.
 - **Frontend** (verificado con Playwright sobre Chrome real):
   - Login demo, explorar en las 4 ciudades, activar/desactivar capas de riesgo geológico y seguridad, vista previa de riesgo.
   - Estimaciones de apartamento (Bogotá), casa en zona de riesgo alto (Cali, Siloé), lote (Funza), single family (Indianápolis), con veredicto y desglose.
+  - Simulador de precio final de compra: barra deslizable y campo numérico, cambio de veredicto al bajar/subir el precio, retorno al recomendado y persistencia al recargar desde el historial.
   - Scraping en vivo desde la UI: Fincaraiz Cali y Estately Indianápolis.
   - Flujos previos: expansión de propiedad, «Estimar una similar», selección de comparables en el mapa, historial entre ciudades, importación CSV, registro de nueva organización con aislamiento, alta de miembro y vista móvil.
 

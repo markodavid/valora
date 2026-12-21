@@ -11,6 +11,7 @@ from app.services.valuation import (
     area_to_local,
     area_to_m2,
     haversine_m,
+    reassess_final_price,
     valuate,
     weighted_quantile,
 )
@@ -377,3 +378,48 @@ def test_valuation_lot_only_adjusts_area_and_risk():
     assert result["comparables"] and all(item["property_type"] == "lote" for item in result["comparables"])
     assert 500_000_000 <= result["market_value"] <= 700_000_000
     assert result["purchase_price"] == pytest.approx(result["market_value"] * (1 - result["risk"]["combined_discount_pct"] / 100), rel=0.01)
+
+
+def test_default_final_price_is_recommended_and_reassess_updates_verdict():
+    props = _sample_props()
+    sector = _sector(appreciation=0.07, security=80)
+    zones = [
+        _risk_zone("security", lat=4.648, lng=-74.055, radius_m=2500, level="bajo", score=20, safety=80, discount=0.0, name="Chapinero"),
+    ]
+    base = valuate(BOGOTA, _subject(), props, [sector], risk_zones=zones, horizon_years=3)
+    # Por defecto se evalúa con el precio de compra recomendado
+    assert base["final_purchase_price"] == base["purchase_price"]
+    assert base["investment"]["purchase_price"] == base["purchase_price"]
+    assert base["investment"]["recommended_purchase_price"] == base["purchase_price"]
+    assert base["investment"]["price_vs_recommended_pct"] == 0.0
+    # Con plusvalía del 7% el negocio no alcanza el retorno exigido del 5%
+    assert base["investment"]["verdict"] == "cautela"
+
+    # Si se compra 25% por debajo del recomendado, el retorno sube y el veredicto mejora
+    cheaper = reassess_final_price(base, round(base["purchase_price"] * 0.75, -4))
+    assert cheaper["purchase_price"] == base["purchase_price"]  # el recomendado no cambia
+    assert cheaper["sale_price"] == base["sale_price"]  # la venta esperada tampoco cambia
+    assert cheaper["final_purchase_price"] < base["purchase_price"]
+    assert cheaper["investment"]["purchase_price"] == cheaper["final_purchase_price"]
+    assert cheaper["investment"]["recommended_purchase_price"] == base["purchase_price"]
+    assert cheaper["investment"]["price_vs_recommended_pct"] == pytest.approx(-25.0, abs=0.3)
+    assert cheaper["investment"]["total_investment"] < base["investment"]["total_investment"]
+    assert cheaper["investment"]["net_profit"] > base["investment"]["net_profit"]
+    assert cheaper["investment"]["annualized_return_pct"] > base["investment"]["annualized_return_pct"]
+    assert cheaper["investment"]["verdict"] == "comprar"
+    assert cheaper["investment"]["required_return_pct"] == base["investment"]["required_return_pct"]
+
+    # Si se paga 30% por encima del recomendado, el negocio empeora
+    pricier = reassess_final_price(base, round(base["purchase_price"] * 1.30, -4))
+    assert pricier["sale_price"] == base["sale_price"]
+    assert pricier["investment"]["purchase_price"] > base["investment"]["purchase_price"]
+    assert pricier["investment"]["net_profit"] < base["investment"]["net_profit"]
+    assert pricier["investment"]["annualized_return_pct"] < base["investment"]["annualized_return_pct"]
+    assert pricier["investment"]["verdict"] == "no_comprar"
+
+    # El punto de equilibrio no depende del precio pagado
+    assert cheaper["investment"]["break_even_purchase_price"] == base["investment"]["break_even_purchase_price"]
+    assert cheaper["investment"]["reasons"][0].startswith("Precio final de compra:")
+
+    with pytest.raises(ValueError):
+        reassess_final_price(base, 0)
