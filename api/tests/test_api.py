@@ -1,3 +1,5 @@
+import base64
+
 import pytest
 
 def test_health_and_cities(client):
@@ -499,3 +501,376 @@ def test_final_purchase_price_reassesses_business_and_persists(client, demo_head
     assert client.patch(
         "/api/estimates/999999/final-price", json={"final_purchase_price": cheaper_price}, headers=demo_headers
     ).status_code == 404
+
+
+PNG_1X1 = base64.b64decode("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=")
+PDF_SAMPLE = b"%PDF-1.4\n1 0 obj\n<<>>\nendobj\ntrailer\n<<>>\n%%EOF\n"
+
+
+def _create_basic_estimate(client, headers, *, label="Proyecto de prueba", city="bogota"):
+    payload = {
+        "city_code": city,
+        "lat": 4.6480,
+        "lng": -74.0550,
+        "property_type": "apartamento",
+        "area": 92,
+        "rooms": 3,
+        "bathrooms": 2,
+        "parking": 1,
+        "age_years": 12,
+        "condition": "bueno",
+        "paint": "buena",
+        "bathroom_condition": "buenos",
+        "floors": 1,
+        "patio": False,
+        "stratum": 4,
+        "horizon_years": 3,
+        "label": label,
+    }
+    response = client.post("/api/estimates", json=payload, headers=headers)
+    assert response.status_code == 201, response.text
+    return response.json()
+
+
+def test_renovations_update_investment_and_verdict(client, demo_headers, second_org_headers):
+    estimate = _create_basic_estimate(client, demo_headers, label="Proyecto adecuaciones")
+    estimate_id = estimate["id"]
+    base_result = estimate["result"]
+    base_inv = base_result["investment"]
+    price = base_result["purchase_price"]
+    sale_price = base_result["sale_price"]
+
+    # Lista vacía inicial
+    empty = client.get(f"/api/estimates/{estimate_id}/renovations", headers=demo_headers)
+    assert empty.status_code == 200
+    assert empty.json()["items"] == [] and empty.json()["total"] == 0
+
+    # Registrar primera compra de adecuación (pintura)
+    first = client.post(
+        f"/api/estimates/{estimate_id}/renovations",
+        json={
+            "description": "Pintura general interior",
+            "category": "pintura",
+            "supplier": "Pinturas del Norte SAS",
+            "amount": 6_000_000,
+            "purchase_date": "2026-12-01",
+            "status": "comprado",
+            "notes": "Incluye estuco y dos manos",
+        },
+        headers=demo_headers,
+    )
+    assert first.status_code == 201, first.text
+    data = first.json()
+    assert data["count"] == 1 and data["total"] == 6_000_000
+    assert data["items"][0]["description"] == "Pintura general interior"
+    assert data["items"][0]["currency"] == "COP"
+    assert data["estimate"]["result"]["investment"]["renovation_total"] == 6_000_000
+    assert data["estimate"]["result"]["investment"]["total_investment"] == pytest.approx(
+        base_inv["total_investment"] + 6_000_000, abs=1
+    )
+    assert data["estimate"]["result"]["investment"]["net_profit"] == pytest.approx(
+        base_inv["net_profit"] - 6_000_000, abs=1
+    )
+    assert data["estimate"]["result"]["investment"]["purchase_price"] == price
+    assert data["estimate"]["result"]["sale_price"] == sale_price
+
+    # Segunda compra (baños, planeada)
+    second = client.post(
+        f"/api/estimates/{estimate_id}/renovations",
+        json={"description": "Cambio de sanitarios y enchapes", "category": "banos", "amount": 4_500_000, "status": "planeado"},
+        headers=demo_headers,
+    )
+    assert second.status_code == 201, second.text
+    assert second.json()["count"] == 2 and second.json()["total"] == 10_500_000
+    second_id = next(item["id"] for item in second.json()["items"] if item["category"] == "banos")
+    first_id = next(item["id"] for item in second.json()["items"] if item["category"] == "pintura")
+
+    # Editar la primera compra (ahora instalada y por 8 millones)
+    updated = client.put(
+        f"/api/estimates/{estimate_id}/renovations/{first_id}",
+        json={
+            "description": "Pintura general interior y exterior",
+            "category": "pintura",
+            "supplier": "Pinturas del Norte SAS",
+            "amount": 8_000_000,
+            "purchase_date": "2026-12-02",
+            "status": "instalado",
+            "notes": "",
+        },
+        headers=demo_headers,
+    )
+    assert updated.status_code == 200, updated.text
+    assert updated.json()["total"] == 12_500_000
+    edited = next(item for item in updated.json()["items"] if item["id"] == first_id)
+    assert edited["status"] == "instalado" and edited["amount"] == 8_000_000 and edited["notes"] is None
+    assert updated.json()["estimate"]["result"]["investment"]["renovation_total"] == 12_500_000
+
+    # El slider de precio final conserva las adecuaciones al recalcular
+    cheaper_price = round(price * 0.8, -5)
+    with_new_price = client.patch(
+        f"/api/estimates/{estimate_id}/final-price",
+        json={"final_purchase_price": cheaper_price},
+        headers=demo_headers,
+    )
+    assert with_new_price.status_code == 200, with_new_price.text
+    new_inv = with_new_price.json()["result"]["investment"]
+    assert new_inv["purchase_price"] == cheaper_price
+    assert new_inv["renovation_total"] == 12_500_000
+    assert new_inv["total_investment"] == pytest.approx(cheaper_price * 1.035 + 12_500_000, abs=1)
+
+    # Eliminar la segunda compra deja solo la primera
+    deleted = client.delete(f"/api/estimates/{estimate_id}/renovations/{second_id}", headers=demo_headers)
+    assert deleted.status_code == 200, deleted.text
+    assert deleted.json()["count"] == 1 and deleted.json()["total"] == 8_000_000
+    final_inv = deleted.json()["estimate"]["result"]["investment"]
+    assert final_inv["renovation_total"] == 8_000_000
+    assert final_inv["total_investment"] == pytest.approx(cheaper_price * 1.035 + 8_000_000, abs=1)
+
+    # Validaciones y aislamiento
+    bad_category = client.post(
+        f"/api/estimates/{estimate_id}/renovations",
+        json={"description": "X", "category": "no_existe", "amount": 1000},
+        headers=demo_headers,
+    )
+    assert bad_category.status_code == 422
+    bad_amount = client.post(
+        f"/api/estimates/{estimate_id}/renovations",
+        json={"description": "X", "category": "otros", "amount": 0},
+        headers=demo_headers,
+    )
+    assert bad_amount.status_code == 422
+    assert client.get(f"/api/estimates/{estimate_id}/renovations", headers=second_org_headers).status_code == 404
+    assert client.post(
+        f"/api/estimates/{estimate_id}/renovations",
+        json={"description": "X", "category": "otros", "amount": 1000},
+        headers=second_org_headers,
+    ).status_code == 404
+
+
+def test_public_profile_photos_and_publish_flow(client, demo_headers, second_org_headers):
+    estimate = _create_basic_estimate(client, demo_headers, label="Casa bonita en Chapinero")
+    estimate_id = estimate["id"]
+    suggested_price = estimate["result"]["sale_price"]
+
+    profile_resp = client.get(f"/api/estimates/{estimate_id}/profile", headers=demo_headers)
+    assert profile_resp.status_code == 200, profile_resp.text
+    profile = profile_resp.json()
+    slug = profile["slug"]
+    assert profile["is_published"] is False
+    assert profile["public_path"] == f"/p/{slug}"
+    assert profile["suggested_price"] == suggested_price
+    assert profile["photos"] == []
+    assert profile["contact_email"] == "demo@valora.app"
+
+    # Sin publicar, el perfil público no existe
+    assert client.get(f"/api/public/profiles/{slug}").status_code == 404
+
+    # Editar datos del perfil (aún borrador)
+    patched = client.patch(
+        f"/api/estimates/{estimate_id}/profile",
+        json={
+            "headline": "Apartamento remodelado en Chapinero",
+            "description": "Luminoso, cerca al Parque de los Hippies.",
+            "price_override": 915_000_000,
+            "contact_name": "Laura Gómez",
+            "contact_phone": "+57 300 123 4567",
+            "contact_email": "ventas@inmobiliaria-demo.co",
+        },
+        headers=demo_headers,
+    )
+    assert patched.status_code == 200, patched.text
+    assert patched.json()["headline"] == "Apartamento remodelado en Chapinero"
+    assert patched.json()["price_override"] == 915_000_000
+    assert client.patch(
+        f"/api/estimates/{estimate_id}/profile", json={"headline": "   "}, headers=demo_headers
+    ).status_code == 422
+
+    # Subir fotos
+    first_photo = client.post(
+        f"/api/estimates/{estimate_id}/profile/photos",
+        files={"file": ("fachada.png", PNG_1X1, "image/png")},
+        headers=demo_headers,
+    )
+    assert first_photo.status_code == 201, first_photo.text
+    assert len(first_photo.json()["photos"]) == 1
+    second_photo = client.post(
+        f"/api/estimates/{estimate_id}/profile/photos",
+        files={"file": ("sala.png", PNG_1X1, "image/png")},
+        headers=demo_headers,
+    )
+    assert second_photo.status_code == 201, second_photo.text
+    photos = second_photo.json()["photos"]
+    assert len(photos) == 2
+    first_photo_id, second_photo_id = photos[0]["id"], photos[1]["id"]
+    assert photos[0]["url_path"].startswith(f"/api/public/profiles/{slug}/photos/")
+    assert client.post(
+        f"/api/estimates/{estimate_id}/profile/photos",
+        files={"file": ("virus.exe", b"MZ", "application/octet-stream")},
+        headers=demo_headers,
+    ).status_code == 400
+
+    # Cambiar portada
+    cover = client.post(f"/api/profile/photos/{second_photo_id}/cover", headers=demo_headers)
+    assert cover.status_code == 200, cover.text
+    assert cover.json()["photos"][0]["id"] == second_photo_id
+
+    # Vista previa del propietario (autenticada) disponible incluso en borrador; otras org no
+    owner_content = client.get(f"/api/profile/photos/{first_photo_id}/content", headers=demo_headers)
+    assert owner_content.status_code == 200 and owner_content.content == PNG_1X1
+    assert client.get(f"/api/profile/photos/{first_photo_id}/content", headers=second_org_headers).status_code == 404
+    assert client.get(f"/api/public/profiles/{slug}/photos/{first_photo_id}").status_code == 404
+
+    # Publicar
+    published = client.patch(f"/api/estimates/{estimate_id}/profile", json={"is_published": True}, headers=demo_headers)
+    assert published.status_code == 200 and published.json()["is_published"] is True
+
+    public = client.get(f"/api/public/profiles/{slug}")
+    assert public.status_code == 200, public.text
+    pub = public.json()
+    assert pub["headline"] == "Apartamento remodelado en Chapinero"
+    assert pub["price"] == 915_000_000 and pub["price_is_estimated"] is False
+    assert pub["currency"] == "COP"
+    assert pub["city_name"] == "Bogotá" and pub["sector_name"] == "Chapinero"
+    assert "Chapinero" in pub["location_label"]
+    assert pub["organization_name"] == "Inmobiliaria Demo"
+    assert pub["contact_phone"] == "+57 300 123 4567"
+    assert [p["id"] for p in pub["photos"]] == [second_photo_id, first_photo_id]
+    assert pub["photos"][0]["is_cover"] is True
+    assert pub["property_type"] == "apartamento" and pub["area_input"] == 92
+    # No se filtran datos internos
+    assert "investment" not in pub and "result" not in pub and "legal_documents" not in pub
+
+    # Foto pública accesible solo con perfil publicado
+    photo_public = client.get(f"/api/public/profiles/{slug}/photos/{first_photo_id}")
+    assert photo_public.status_code == 200
+    assert photo_public.headers["content-type"].startswith("image/png")
+    assert photo_public.content == PNG_1X1
+
+    # Precio sin override usa el precio de venta estimado
+    cleared = client.patch(f"/api/estimates/{estimate_id}/profile", json={"price_override": None}, headers=demo_headers)
+    assert cleared.status_code == 200 and cleared.json()["price_override"] is None
+    pub2 = client.get(f"/api/public/profiles/{slug}").json()
+    assert pub2["price"] == suggested_price and pub2["price_is_estimated"] is True
+
+    # Despublicar oculta perfil y fotos
+    client.patch(f"/api/estimates/{estimate_id}/profile", json={"is_published": False}, headers=demo_headers)
+    assert client.get(f"/api/public/profiles/{slug}").status_code == 404
+    assert client.get(f"/api/public/profiles/{slug}/photos/{first_photo_id}").status_code == 404
+    client.patch(f"/api/estimates/{estimate_id}/profile", json={"is_published": True}, headers=demo_headers)
+
+    # Eliminar foto
+    removed = client.delete(f"/api/profile/photos/{first_photo_id}", headers=demo_headers)
+    assert removed.status_code == 200 and len(removed.json()["photos"]) == 1
+    assert client.get(f"/api/public/profiles/{slug}/photos/{first_photo_id}").status_code == 404
+
+    # Aislamiento entre organizaciones
+    assert client.get(f"/api/estimates/{estimate_id}/profile", headers=second_org_headers).status_code == 404
+    assert client.patch(
+        f"/api/estimates/{estimate_id}/profile", json={"is_published": False}, headers=second_org_headers
+    ).status_code == 404
+    assert client.delete(f"/api/profile/photos/{second_photo_id}", headers=second_org_headers).status_code == 404
+
+
+def test_legal_documents_upload_download_update_delete(client, demo_headers, second_org_headers):
+    estimate = _create_basic_estimate(client, demo_headers, label="Proyecto jurídico")
+    estimate_id = estimate["id"]
+
+    assert client.get(f"/api/estimates/{estimate_id}/legal-documents", headers=demo_headers).json() == []
+
+    # Documento con archivo PDF
+    created = client.post(
+        f"/api/estimates/{estimate_id}/legal-documents",
+        data={
+            "title": "Escritura pública 245",
+            "doc_type": "Escritura pública",
+            "status": "firmado",
+            "issued_at": "2026-11-20",
+            "notes": "Notaría 12 de Bogotá",
+            "external_url": "",
+        },
+        files={"file": ("escritura_245.pdf", PDF_SAMPLE, "application/pdf")},
+        headers=demo_headers,
+    )
+    assert created.status_code == 201, created.text
+    doc = created.json()
+    assert doc["title"] == "Escritura pública 245"
+    assert doc["status"] == "firmado"
+    assert doc["issued_at"] == "2026-11-20"
+    assert doc["has_file"] is True and doc["file_name"] == "escritura_245.pdf"
+    assert doc["file_size"] == len(PDF_SAMPLE)
+    doc_id = doc["id"]
+
+    # Documento solo con enlace externo
+    linked = client.post(
+        f"/api/estimates/{estimate_id}/legal-documents",
+        data={
+            "title": "Certificado de tradición",
+            "doc_type": "Certificado de tradición y libertad",
+            "status": "pendiente",
+            "external_url": "https://example.com/certificado.pdf",
+        },
+        headers=demo_headers,
+    )
+    assert linked.status_code == 201, linked.text
+    linked_doc = linked.json()
+    assert linked_doc["has_file"] is False and linked_doc["external_url"].startswith("https://")
+    linked_id = linked_doc["id"]
+
+    listing = client.get(f"/api/estimates/{estimate_id}/legal-documents", headers=demo_headers).json()
+    assert {item["id"] for item in listing} == {doc_id, linked_id}
+    assert client.get(f"/api/estimates/{estimate_id}/legal-documents", headers=second_org_headers).status_code == 404
+
+    # Descarga autenticada y aislamiento
+    download = client.get(f"/api/legal-documents/{doc_id}/download", headers=demo_headers)
+    assert download.status_code == 200
+    assert download.content == PDF_SAMPLE
+    assert "escritura_245.pdf" in download.headers.get("content-disposition", "")
+    assert client.get(f"/api/legal-documents/{doc_id}/download", headers=second_org_headers).status_code == 404
+
+    # Actualizar estado/notas y reemplazar archivo
+    new_pdf = PDF_SAMPLE + b"% updated"
+    patched = client.patch(
+        f"/api/legal-documents/{doc_id}",
+        data={
+            "title": "Escritura pública 245 (radicada)",
+            "status": "radicado",
+            "notes": "Radicada en oficina de registro",
+        },
+        files={"file": ("escritura_245_radicada.pdf", new_pdf, "application/pdf")},
+        headers=demo_headers,
+    )
+    assert patched.status_code == 200, patched.text
+    patched_doc = patched.json()
+    assert patched_doc["status"] == "radicado"
+    assert patched_doc["title"].endswith("(radicada)")
+    assert patched_doc["file_name"] == "escritura_245_radicada.pdf"
+    assert client.get(f"/api/legal-documents/{doc_id}/download", headers=demo_headers).content == new_pdf
+
+    # Validaciones
+    assert client.post(
+        f"/api/estimates/{estimate_id}/legal-documents",
+        data={"title": "Mal archivo", "doc_type": "Otro"},
+        files={"file": ("malware.exe", b"MZ", "application/octet-stream")},
+        headers=demo_headers,
+    ).status_code == 400
+    assert client.post(
+        f"/api/estimates/{estimate_id}/legal-documents",
+        data={"title": "Estado inválido", "doc_type": "Otro", "status": "inventado"},
+        headers=demo_headers,
+    ).status_code == 422
+    assert client.post(
+        f"/api/estimates/{estimate_id}/legal-documents",
+        data={"title": "URL inválida", "doc_type": "Otro", "external_url": "javascript:alert(1)"},
+        headers=demo_headers,
+    ).status_code == 422
+
+    # Aislamiento en actualizar / eliminar
+    assert client.patch(f"/api/legal-documents/{doc_id}", data={"status": "firmado"}, headers=second_org_headers).status_code == 404
+    assert client.delete(f"/api/legal-documents/{doc_id}", headers=second_org_headers).status_code == 404
+
+    # Eliminar
+    deleted = client.delete(f"/api/legal-documents/{doc_id}", headers=demo_headers)
+    assert deleted.status_code == 204
+    assert client.get(f"/api/legal-documents/{doc_id}/download", headers=demo_headers).status_code == 404
+    remaining = client.get(f"/api/estimates/{estimate_id}/legal-documents", headers=demo_headers).json()
+    assert [item["id"] for item in remaining] == [linked_id]

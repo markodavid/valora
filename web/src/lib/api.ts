@@ -33,7 +33,7 @@ export function setToken(token: string | null) {
 }
 
 interface RequestOptions {
-  method?: "GET" | "POST" | "PATCH" | "DELETE";
+  method?: "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
   body?: unknown;
   formData?: FormData;
   auth?: boolean;
@@ -110,3 +110,7 @@ export async function downloadWithAuth(path: string, filename: string): Promise<
 }
 
 export { API_URL };
+
+export function errorMessage(error: unknown, fallback: string): string {
+  return error instanceof ApiError ? error.message : fallback;
+}

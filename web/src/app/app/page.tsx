@@ -1,9 +1,11 @@
 "use client";
 
 import dynamic from "next/dynamic";
+import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   AlertTriangle,
+  ArrowUpRight,
   Building2,
   Calculator,
   Check,
@@ -888,15 +890,24 @@ export default function WorkspacePage() {
 
               {estimate ? (
                 <div className="space-y-3">
-                  <div className="flex items-center justify-between gap-2">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
                     <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-stone-400">Resultado de la valoración</p>
-                    <button
-                      type="button"
-                      onClick={editEstimate}
-                      className="inline-flex items-center gap-1.5 text-[11.5px] font-semibold text-brand-700 underline decoration-brand-200 underline-offset-4 hover:text-brand-900"
-                    >
-                      <SlidersHorizontal className="h-3.5 w-3.5" /> Editar datos
-                    </button>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <Link
+                        href={`/app/proyectos/${estimate.id}`}
+                        className="inline-flex items-center gap-1.5 rounded-xl border border-brand-200 bg-brand-50 px-2.5 py-1.5 text-[11.5px] font-bold text-brand-900 transition-colors hover:border-brand-300 hover:bg-brand-100"
+                        title="Adecuaciones, perfil público y documentos jurídicos del proyecto"
+                      >
+                        Adecuaciones, perfil y jurídico <ArrowUpRight className="h-3.5 w-3.5" />
+                      </Link>
+                      <button
+                        type="button"
+                        onClick={editEstimate}
+                        className="inline-flex items-center gap-1.5 text-[11.5px] font-semibold text-brand-700 underline decoration-brand-200 underline-offset-4 hover:text-brand-900"
+                      >
+                        <SlidersHorizontal className="h-3.5 w-3.5" /> Editar datos
+                      </button>
+                    </div>
                   </div>
                   <EstimateResult
                     estimate={estimate}

@@ -410,6 +410,13 @@ function FinalPriceControl({
         </div>
       </div>
 
+      {result.investment.renovation_total > 0 && (
+        <p className="mt-2.5 flex items-start gap-1.5 rounded-xl bg-amber-50/80 px-3 py-2 text-[11px] leading-snug text-amber-900">
+          <Info className="mt-0.5 h-3 w-3 shrink-0" />
+          Este proyecto incluye {formatCurrency(result.investment.renovation_total, result.currency)} en adecuaciones registradas; ya están sumadas a la inversión y al veredicto.
+        </p>
+      )}
+
       {error && (
         <p role="alert" className="mt-2.5 rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-[12px] text-rose-700">
           {error}
@@ -489,7 +496,11 @@ function InvestmentSection({ result, estimate }: { result: ValuationResult; esti
           <div className="rounded-xl bg-white/80 px-3 py-2.5 ring-1 ring-inset ring-black/[0.04]">
             <dt className="text-[10px] font-medium uppercase tracking-wide text-stone-400">Inversión total</dt>
             <dd className="mt-0.5 font-display text-[15px] font-bold text-stone-900">{formatCurrency(inv.total_investment, result.currency)}</dd>
-            <dd className="text-[10.5px] text-stone-400">Compra + costos de cierre</dd>
+            <dd className="text-[10.5px] text-stone-400">
+              {inv.renovation_total > 0
+                ? `Compra + cierre + adecuaciones (${formatCurrency(inv.renovation_total, result.currency)})`
+                : "Compra + costos de cierre"}
+            </dd>
           </div>
           <div className="rounded-xl bg-white/80 px-3 py-2.5 ring-1 ring-inset ring-black/[0.04]">
             <dt className="text-[10px] font-medium uppercase tracking-wide text-stone-400">Retorno anualizado</dt>
@@ -535,7 +546,7 @@ function InvestmentSection({ result, estimate }: { result: ValuationResult; esti
 
         <p className="mt-3 flex items-start gap-1.5 text-[10.5px] leading-snug text-stone-500">
           <Info className="mt-0.5 h-3 w-3 shrink-0" />
-          Veredicto calculado con el precio final de compra indicado (por defecto, el recomendado) y reventa al horizonte elegido. El precio de venta esperado no cambia al modificar lo que pagas hoy. No incluye arriendo, impuestos locales detallados ni costos de mantenimiento; es un análisis referencial para {propertyTypeLabel(estimate.property_type).toLowerCase()} con horizonte de {hLabel}.
+          Veredicto calculado con el precio final de compra indicado (por defecto, el recomendado), las adecuaciones registradas en el proyecto y la reventa al horizonte elegido. El precio de venta esperado no cambia al modificar lo que pagas hoy ni por las adecuaciones. No incluye arriendo, impuestos locales detallados ni costos de mantenimiento; es un análisis referencial para {propertyTypeLabel(estimate.property_type).toLowerCase()} con horizonte de {hLabel}.
         </p>
       </div>
     </section>

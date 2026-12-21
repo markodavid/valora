@@ -345,22 +345,27 @@ def analyze_investment(
     risk_level: str,
     risk_level_label: str,
     step_total: float,
+    renovation_total: float = 0.0,
 ) -> dict[str, Any]:
-    """Analiza el negocio de compra-venta para un precio de compra final dado.
+    """Analiza el negocio de compra-venta para un precio de compra final y adecuaciones dadas.
 
     `sale_price` es el precio de venta esperado al horizonte y no depende de lo que se pague hoy.
-    El veredicto compara el retorno anualizado (después de costos) contra `required_return`.
+    `renovation_total` son las compras/adecuaciones que se suman a la inversión total.
+    El veredicto compara el retorno anualizado (después de costos y adecuaciones) contra `required_return`.
     """
     horizon = max(1, int(horizon_years))
     horizon_label = "año" if horizon == 1 else "años"
-    total_investment = purchase_price * (1.0 + buy_cost)
+    renovation_total = max(0.0, float(renovation_total or 0.0))
+    total_investment = purchase_price * (1.0 + buy_cost) + renovation_total
     sale_costs = sale_price * sell_cost
     net_sale_proceeds = sale_price - sale_costs
     net_profit = net_sale_proceeds - total_investment
     total_return = net_profit / total_investment if total_investment > 0 else 0.0
     annualized_return = (1.0 + total_return) ** (1.0 / horizon) - 1.0 if total_return > -1.0 else -1.0
     spread = annualized_return - required_return
-    break_even_purchase = net_sale_proceeds / (1.0 + buy_cost) if (1.0 + buy_cost) > 0 else purchase_price
+    break_even_purchase = (
+        max(0.0, (net_sale_proceeds - renovation_total) / (1.0 + buy_cost)) if (1.0 + buy_cost) > 0 else purchase_price
+    )
     price_vs_recommended = (purchase_price / recommended_price - 1.0) if recommended_price > 0 else 0.0
 
     if spread >= 0.0:
@@ -387,11 +392,17 @@ def analyze_investment(
     if risk_level == "alto":
         risk_hint = " El riesgo de la ubicación es alto; el retorno exigido incluye una prima adicional."
 
+    renovation_phrase = (
+        f" (compra + costos de cierre + {_money(renovation_total, currency)} en adecuaciones)"
+        if renovation_total > 0
+        else ""
+    )
     summary_text = (
         f"Con un precio final de compra de {_money(purchase_price, currency)}, un horizonte de {horizon} {horizon_label} "
         f"y una plusvalía anual esperada de {annual_appreciation * 100:.1f}%, el precio de venta estimado es {_money(sale_price, currency)}. "
-        f"Tras costos de compra ({buy_cost * 100:.1f}%) y venta ({sell_cost * 100:.1f}%), la utilidad neta sería "
-        f"{_money(net_profit, currency)} sobre una inversión total de {_money(total_investment, currency)} "
+        f"Tras costos de compra ({buy_cost * 100:.1f}%), venta ({sell_cost * 100:.1f}%)"
+        + (f" y {_money(renovation_total, currency)} en adecuaciones" if renovation_total > 0 else "")
+        + f", la utilidad neta sería {_money(net_profit, currency)} sobre una inversión total de {_money(total_investment, currency)}{renovation_phrase} "
         f"({annualized_return * 100:.1f}% anualizado, frente a un retorno exigido de {required_return * 100:.1f}%).{risk_hint}"
     )
     reasons = [
@@ -401,6 +412,10 @@ def analyze_investment(
         ),
         f"Plusvalía anual esperada del sector ({sector_name}): {annual_appreciation * 100:.1f}% durante {horizon} {horizon_label}.",
         f"Costos de transacción estimados: compra {buy_cost * 100:.1f}% y venta {sell_cost * 100:.1f}%.",
+    ]
+    if renovation_total > 0:
+        reasons.append(f"Adecuaciones y compras incluidas en la inversión: {_money(renovation_total, currency)}.")
+    reasons += [
         (
             f"Retorno anualizado esperado {annualized_return * 100:.1f}% frente a un retorno exigido de "
             f"{required_return * 100:.1f}% (brecha {spread * 100:+.1f} puntos porcentuales)."
@@ -415,6 +430,7 @@ def analyze_investment(
         "recommended_purchase_price": round_to(recommended_price, step_total),
         "purchase_price": purchase_price,
         "price_vs_recommended_pct": round(price_vs_recommended * 100, 2),
+        "renovation_total": round(renovation_total, 2),
         "total_investment": round(total_investment, 2),
         "sale_price": sale_price,
         "sale_costs": round(sale_costs, 2),
@@ -435,11 +451,16 @@ def analyze_investment(
     }
 
 
-def reassess_final_price(result: dict[str, Any], final_purchase_price: float) -> dict[str, Any]:
-    """Recalcula el análisis de inversión con un precio final de compra distinto.
+def reassess_final_price(
+    result: dict[str, Any],
+    final_purchase_price: float,
+    renovation_total: float | None = None,
+) -> dict[str, Any]:
+    """Recalcula el análisis de inversión con un precio final de compra y adecuaciones distintos.
 
     Mantiene valor de mercado, riesgo, precio de venta estimado, plusvalía, horizonte y costos;
-    solo cambia lo que se paga hoy por el inmueble y, con ello, la utilidad, el retorno y el veredicto.
+    cambia lo que se paga hoy por el inmueble y/o el total de adecuaciones, y con ello la utilidad,
+    el retorno y el veredicto. Si `renovation_total` es None, conserva el valor guardado en el resultado.
     """
     if final_purchase_price <= 0:
         raise ValueError("El precio final de compra debe ser mayor que cero.")
@@ -449,6 +470,8 @@ def reassess_final_price(result: dict[str, Any], final_purchase_price: float) ->
     inv = result.get("investment") or {}
     recommended = float(result.get("purchase_price") or inv.get("recommended_purchase_price") or price)
     sale_price = float(result.get("sale_price") or inv.get("sale_price") or 0.0)
+    if renovation_total is None:
+        renovation_total = float(inv.get("renovation_total") or 0.0)
     investment = analyze_investment(
         purchase_price=price,
         recommended_price=recommended,
@@ -463,6 +486,7 @@ def reassess_final_price(result: dict[str, Any], final_purchase_price: float) ->
         risk_level=str(inv.get("risk_level") or (result.get("risk") or {}).get("risk_level") or "medio"),
         risk_level_label=str(inv.get("risk_level_label") or "Riesgo medio"),
         step_total=step_total,
+        renovation_total=float(renovation_total),
     )
     new_result = dict(result)
     new_result["investment"] = investment

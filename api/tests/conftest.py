@@ -7,6 +7,7 @@ _TMP_DIR = Path(tempfile.mkdtemp(prefix="valora-tests-"))
 os.environ["DATABASE_URL"] = f"sqlite:///{_TMP_DIR / 'test.db'}"
 os.environ["JWT_SECRET"] = "test-secret-key-with-at-least-thirty-two-bytes-1234"
 os.environ["SEED_ON_STARTUP"] = "true"
+os.environ["UPLOAD_DIR"] = str(_TMP_DIR / "uploads")
 
 import pytest  # noqa: E402
 from fastapi.testclient import TestClient  # noqa: E402

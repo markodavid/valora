@@ -60,7 +60,9 @@ export function formatRadius(meters: number): string {
 
 export function formatDate(value: string | null | undefined, withTime = false): string {
   if (!value) return "—";
-  const date = new Date(value);
+  // Las fechas sin hora (AAAA-MM-DD) se interpretan en calendario local para evitar desfases por zona horaria.
+  const dateOnly = /^\d{4}-\d{2}-\d{2}$/.test(value);
+  const date = dateOnly ? new Date(Number(value.slice(0, 4)), Number(value.slice(5, 7)) - 1, Number(value.slice(8, 10))) : new Date(value);
   if (Number.isNaN(date.getTime())) return "—";
   return new Intl.DateTimeFormat("es-CO", {
     day: "2-digit",

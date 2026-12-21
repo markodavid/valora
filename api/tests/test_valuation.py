@@ -423,3 +423,44 @@ def test_default_final_price_is_recommended_and_reassess_updates_verdict():
 
     with pytest.raises(ValueError):
         reassess_final_price(base, 0)
+
+
+def test_renovation_total_is_added_to_investment_and_lowers_break_even_and_verdict():
+    props = _sample_props()
+    sector = _sector(appreciation=0.11, security=85)
+    zones = [
+        _risk_zone("geological", lat=4.9, lng=-74.3, radius_m=300, level="alto", score=80, discount=0.12, name="Falla lejana"),
+        _risk_zone("security", lat=4.648, lng=-74.055, radius_m=2500, level="bajo", score=15, safety=85, discount=0.0, name="Chapinero"),
+    ]
+    base = valuate(BOGOTA, _subject(), props, [sector], risk_zones=zones, horizon_years=3)
+    assert base["investment"]["verdict"] == "comprar"
+    assert base["investment"]["renovation_total"] == 0.0
+
+    renovation = 40_000_000.0
+    with_renov = reassess_final_price(base, base["purchase_price"], renovation_total=renovation)
+    inv = with_renov["investment"]
+    assert inv["renovation_total"] == renovation
+    assert with_renov["purchase_price"] == base["purchase_price"]  # recomendado intacto
+    assert with_renov["sale_price"] == base["sale_price"]  # la venta esperada no cambia
+    assert inv["purchase_price"] == base["purchase_price"]
+    assert inv["total_investment"] == pytest.approx(base["investment"]["total_investment"] + renovation, abs=1)
+    assert inv["net_profit"] == pytest.approx(base["investment"]["net_profit"] - renovation, abs=1)
+    assert inv["annualized_return_pct"] < base["investment"]["annualized_return_pct"]
+    assert inv["break_even_purchase_price"] == pytest.approx(
+        ((base["sale_price"] * 0.96 - renovation) / 1.035), abs=100_000
+    )
+    assert inv["break_even_purchase_price"] < base["investment"]["break_even_purchase_price"]
+    assert any("Adecuaciones" in reason for reason in inv["reasons"])
+
+    # Re-evaluar solo el precio final conserva las adecuaciones ya guardadas
+    cheaper = reassess_final_price(with_renov, round(with_renov["purchase_price"] * 0.8, -4))
+    assert cheaper["investment"]["renovation_total"] == renovation
+    assert cheaper["investment"]["total_investment"] == pytest.approx(
+        cheaper["final_purchase_price"] * 1.035 + renovation, abs=1
+    )
+
+    # Con suficientes adecuaciones el negocio deja de ser bueno
+    heavy = reassess_final_price(base, base["purchase_price"], renovation_total=250_000_000.0)
+    assert heavy["investment"]["net_profit"] < 0
+    assert heavy["investment"]["verdict"] == "no_comprar"
+    assert heavy["investment"]["break_even_purchase_price"] >= 0

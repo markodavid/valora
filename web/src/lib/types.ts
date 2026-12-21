@@ -92,6 +92,7 @@ export interface InvestmentAnalysis {
   recommended_purchase_price: number;
   purchase_price: number;
   price_vs_recommended_pct: number;
+  renovation_total: number;
   total_investment: number;
   sale_price: number;
   sale_costs: number;
@@ -412,4 +413,148 @@ export interface CsvImportResult {
   updated: number;
   skipped: number;
   errors: string[];
+}
+
+
+// ---------- Proyecto: adecuaciones, perfil público y jurídico ----------
+export type RenovationCategory =
+  | "pintura"
+  | "banos"
+  | "cocina"
+  | "pisos"
+  | "electrico"
+  | "plomeria"
+  | "carpinteria"
+  | "ventanas"
+  | "fachada"
+  | "jardin"
+  | "otros";
+
+export type RenovationStatus = "planeado" | "comprado" | "instalado";
+
+export interface RenovationItem {
+  id: number;
+  estimate_id: number;
+  description: string;
+  category: RenovationCategory | string;
+  supplier: string | null;
+  amount: number;
+  currency: string;
+  purchase_date: string | null;
+  status: RenovationStatus | string;
+  notes: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface RenovationPayload {
+  description: string;
+  category: string;
+  supplier?: string | null;
+  amount: number;
+  purchase_date?: string | null;
+  status: string;
+  notes?: string | null;
+}
+
+export interface RenovationsResponse {
+  items: RenovationItem[];
+  total: number;
+  count: number;
+  currency: string;
+  estimate: EstimateOut;
+}
+
+export interface ProfilePhoto {
+  id: number;
+  file_name: string;
+  content_type: string;
+  size: number;
+  sort_order: number;
+  created_at: string;
+  url_path: string;
+}
+
+export interface PublicProfile {
+  estimate_id: number;
+  slug: string;
+  public_path: string;
+  is_published: boolean;
+  headline: string;
+  description: string | null;
+  price_override: number | null;
+  suggested_price: number;
+  currency: string;
+  contact_name: string | null;
+  contact_phone: string | null;
+  contact_email: string | null;
+  photos: ProfilePhoto[];
+  updated_at: string;
+}
+
+export interface PublicProfileUpdate {
+  is_published?: boolean;
+  headline?: string;
+  description?: string | null;
+  price_override?: number | null;
+  contact_name?: string | null;
+  contact_phone?: string | null;
+  contact_email?: string | null;
+}
+
+export interface PublicProfilePhotoView {
+  id: number;
+  url_path: string;
+  is_cover: boolean;
+}
+
+export interface PublicProfileView {
+  slug: string;
+  headline: string;
+  description: string | null;
+  price: number;
+  currency: string;
+  price_is_estimated: boolean;
+  property_type: string;
+  area_input: number;
+  area_unit: AreaUnit;
+  rooms: number;
+  bathrooms: number;
+  parking: number;
+  floors: number;
+  patio: boolean;
+  stratum: number | null;
+  age_years: number;
+  condition: string;
+  city_name: string;
+  sector_name: string | null;
+  location_label: string;
+  approx_lat: number | null;
+  approx_lng: number | null;
+  photos: PublicProfilePhotoView[];
+  contact_name: string | null;
+  contact_phone: string | null;
+  contact_email: string | null;
+  organization_name: string | null;
+  published_at: string | null;
+  updated_at: string;
+}
+
+export type LegalDocStatus = "pendiente" | "recibido" | "firmado" | "radicado";
+
+export interface LegalDocument {
+  id: number;
+  estimate_id: number;
+  title: string;
+  doc_type: string;
+  status: LegalDocStatus | string;
+  issued_at: string | null;
+  notes: string | null;
+  external_url: string | null;
+  file_name: string | null;
+  content_type: string | null;
+  file_size: number | null;
+  has_file: boolean;
+  created_at: string;
+  updated_at: string;
 }

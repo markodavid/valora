@@ -4,7 +4,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from .config import settings
-from .routers import auth, catalog, comparables, estimates, org, properties, risk, scraping
+from .routers import auth, catalog, comparables, estimates, legal, org, profiles, properties, renovations, risk, scraping
 from .seed import init_db
 
 
@@ -40,5 +40,17 @@ def health() -> dict:
     return {"status": "ok", "service": settings.app_name, "version": "0.1.0"}
 
 
-for router in (auth.router, catalog.router, risk.router, properties.router, estimates.router, scraping.router, comparables.router, org.router):
+for router in (
+    auth.router,
+    catalog.router,
+    risk.router,
+    properties.router,
+    estimates.router,
+    renovations.router,
+    profiles.router,
+    legal.router,
+    scraping.router,
+    comparables.router,
+    org.router,
+):
     app.include_router(router)

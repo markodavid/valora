@@ -1,4 +1,4 @@
-from datetime import datetime
+from datetime import date, datetime
 from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, EmailStr, Field, field_validator
@@ -155,6 +155,7 @@ class InvestmentAnalysis(BaseModel):
     recommended_purchase_price: float = 0.0
     purchase_price: float = Field(description="Precio final de compra usado en el análisis de inversión")
     price_vs_recommended_pct: float = 0.0
+    renovation_total: float = 0.0
     total_investment: float
     sale_price: float
     sale_costs: float
@@ -448,3 +449,135 @@ class CsvImportResult(BaseModel):
     updated: int
     skipped: int
     errors: list[str] = Field(default_factory=list)
+
+
+# ---------- Proyecto: adecuaciones, perfil público y jurídico ----------
+RenovationCategory = Literal["pintura", "banos", "cocina", "pisos", "electrico", "plomeria", "carpinteria", "ventanas", "fachada", "jardin", "otros"]
+RenovationStatus = Literal["planeado", "comprado", "instalado"]
+
+
+class RenovationBase(BaseModel):
+    description: str = Field(min_length=1, max_length=220)
+    category: RenovationCategory = "otros"
+    supplier: str | None = Field(default=None, max_length=180)
+    amount: float = Field(gt=0, le=1e13)
+    purchase_date: date | None = None
+    status: RenovationStatus = "comprado"
+    notes: str | None = Field(default=None, max_length=2000)
+
+
+class RenovationCreate(RenovationBase):
+    pass
+
+
+class RenovationOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    estimate_id: int
+    description: str
+    category: str
+    supplier: str | None = None
+    amount: float
+    currency: str
+    purchase_date: date | None = None
+    status: str
+    notes: str | None = None
+    created_at: datetime
+    updated_at: datetime
+
+
+class RenovationsResponse(BaseModel):
+    items: list[RenovationOut]
+    total: float
+    count: int
+    currency: str
+    estimate: EstimateOut
+
+
+class PublicProfileUpdate(BaseModel):
+    is_published: bool | None = None
+    headline: str | None = Field(default=None, max_length=220)
+    description: str | None = Field(default=None, max_length=6000)
+    price_override: float | None = Field(default=None, gt=0, le=1e13)
+    contact_name: str | None = Field(default=None, max_length=160)
+    contact_phone: str | None = Field(default=None, max_length=60)
+    contact_email: EmailStr | None = None
+
+
+class ProfilePhotoOut(BaseModel):
+    id: int
+    file_name: str
+    content_type: str
+    size: int
+    sort_order: int
+    created_at: datetime
+    url_path: str
+
+
+class PublicProfileOut(BaseModel):
+    estimate_id: int
+    slug: str
+    public_path: str
+    is_published: bool
+    headline: str
+    description: str | None = None
+    price_override: float | None = None
+    suggested_price: float
+    currency: str
+    contact_name: str | None = None
+    contact_phone: str | None = None
+    contact_email: str | None = None
+    photos: list[ProfilePhotoOut] = Field(default_factory=list)
+    updated_at: datetime
+
+
+class PublicProfilePublicOut(BaseModel):
+    slug: str
+    headline: str
+    description: str | None = None
+    price: float
+    currency: str
+    price_is_estimated: bool
+    property_type: str
+    area_input: float
+    area_unit: str
+    rooms: int
+    bathrooms: float
+    parking: int
+    floors: int
+    patio: bool
+    stratum: int | None = None
+    age_years: int
+    condition: str
+    city_name: str
+    sector_name: str | None = None
+    location_label: str
+    approx_lat: float | None = None
+    approx_lng: float | None = None
+    photos: list[dict[str, Any]] = Field(default_factory=list)
+    contact_name: str | None = None
+    contact_phone: str | None = None
+    contact_email: str | None = None
+    organization_name: str | None = None
+    published_at: datetime | None = None
+    updated_at: datetime
+
+
+class LegalDocumentOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    estimate_id: int
+    title: str
+    doc_type: str
+    status: str
+    issued_at: date | None = None
+    notes: str | None = None
+    external_url: str | None = None
+    file_name: str | None = None
+    content_type: str | None = None
+    file_size: int | None = None
+    has_file: bool = False
+    created_at: datetime
+    updated_at: datetime
