@@ -1,3 +1,5 @@
+from datetime import datetime, timezone
+
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy import select
 from sqlalchemy.orm import Session, selectinload
@@ -5,8 +7,20 @@ from sqlalchemy.orm import Session, selectinload
 from ..database import get_db
 from ..deps import get_current_user
 from ..models import City, Estimate, Property, RiskZone, Sector, User
-from ..schemas import EstimateOut, EstimateRequest, EstimateSummary, FinalPriceRequest, ValuationResult
+from ..schemas import (
+    EstimateOut,
+    EstimateRequest,
+    EstimateSummary,
+    FinalPriceRequest,
+    PurchaseRequest,
+    RealizedSale,
+    SellRequest,
+    ValuationResult,
+)
+from ..services.projects import get_owned_estimate, renovation_total_for
 from ..services.valuation import (
+    _rounding_steps,
+    analyze_realized_sale,
     area_to_local,
     area_to_m2,
     reassess_final_price,
@@ -25,6 +39,10 @@ ALLOWED_TYPES = {
 }
 
 
+def _today():
+    return datetime.now(timezone.utc).date()
+
+
 def _estimate_out(row: Estimate, city: City) -> dict:
     return {
         "id": row.id,
@@ -40,6 +58,59 @@ def _estimate_out(row: Estimate, city: City) -> dict:
         "currency": row.currency,
         "input": row.input,
         "result": row.result,
+        "status": row.status or "analisis",
+        "purchased_at": row.purchased_at,
+        "sold_at": row.sold_at,
+        "purchase_price_final": row.purchase_price_final,
+        "actual_sale_price": row.actual_sale_price,
+        "realized": row.realized,
+    }
+
+
+def estimate_summary(row: Estimate) -> dict:
+    """Resumen de un proyecto para historial y portafolio."""
+    city = row.city
+    result = row.result or {}
+    investment = result.get("investment") or {}
+    realized = row.realized or None
+    recommended = result.get("purchase_price", result.get("estimate", 0))
+    final_price = row.purchase_price_final if row.purchase_price_final is not None else result.get(
+        "final_purchase_price", recommended
+    )
+    return {
+        "id": row.id,
+        "created_at": row.created_at,
+        "label": row.label,
+        "city_code": city.code,
+        "city_name": city.name,
+        "sector_name": row.sector.name if row.sector else None,
+        "property_type": row.property_type,
+        "area_local": round(area_to_local(row.area_m2, city), 1),
+        "area_unit": city.area_unit,
+        "currency": row.currency,
+        "estimate": recommended,
+        "final_purchase_price": final_price,
+        "low": result.get("purchase_low", result.get("low", 0)),
+        "high": result.get("purchase_high", result.get("high", 0)),
+        "market_value": result.get("market_value", result.get("estimate", 0)),
+        "sale_price": result.get("sale_price", recommended),
+        "verdict": investment.get("verdict", "cautela"),
+        "verdict_label": investment.get("verdict_label", ""),
+        "comps_used": result.get("comps_used", 0),
+        "confidence": result.get("confidence", "baja"),
+        "status": row.status or "analisis",
+        "purchased_at": row.purchased_at,
+        "sold_at": row.sold_at,
+        "purchase_price_final": row.purchase_price_final,
+        "actual_sale_price": row.actual_sale_price,
+        "renovation_total": float(investment.get("renovation_total") or 0.0),
+        "total_investment": float(investment.get("total_investment") or 0.0),
+        "net_profit": float(investment.get("net_profit") or 0.0),
+        "annualized_return_pct": float(investment.get("annualized_return_pct") or 0.0),
+        "realized_profit": float(realized["net_profit"]) if realized else None,
+        "realized_roi_pct": float(realized["roi_pct"]) if realized else None,
+        "realized_annualized_pct": realized.get("annualized_return_pct") if realized else None,
+        "realized_investment": float(realized["total_investment"]) if realized else None,
     }
 
 
@@ -159,46 +230,21 @@ def create_estimate(
 @router.get("", response_model=list[EstimateSummary])
 def list_estimates(
     limit: int = Query(default=30, ge=1, le=100),
+    status_filter: str | None = Query(default=None, alias="status", description="Filtra por estado: analisis | comprado | vendido"),
     user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ) -> list[dict]:
-    rows = db.scalars(
+    query = (
         select(Estimate)
         .options(selectinload(Estimate.city), selectinload(Estimate.sector))
         .where(Estimate.org_id == user.org_id)
-        .order_by(Estimate.created_at.desc(), Estimate.id.desc())
-        .limit(limit)
-    ).all()
-    out: list[dict] = []
-    for row in rows:
-        city = row.city
-        result = row.result or {}
-        investment = result.get("investment") or {}
-        out.append(
-            {
-                "id": row.id,
-                "created_at": row.created_at,
-                "label": row.label,
-                "city_code": city.code,
-                "city_name": city.name,
-                "sector_name": row.sector.name if row.sector else None,
-                "property_type": row.property_type,
-                "area_local": round(area_to_local(row.area_m2, city), 1),
-                "area_unit": city.area_unit,
-                "currency": row.currency,
-                "estimate": result.get("purchase_price", result.get("estimate", 0)),
-                "final_purchase_price": result.get("final_purchase_price", result.get("purchase_price", result.get("estimate", 0))),
-                "low": result.get("purchase_low", result.get("low", 0)),
-                "high": result.get("purchase_high", result.get("high", 0)),
-                "market_value": result.get("market_value", result.get("estimate", 0)),
-                "sale_price": result.get("sale_price", result.get("purchase_price", 0)),
-                "verdict": investment.get("verdict", "cautela"),
-                "verdict_label": investment.get("verdict_label", ""),
-                "comps_used": result.get("comps_used", 0),
-                "confidence": result.get("confidence", "baja"),
-            }
-        )
-    return out
+    )
+    if status_filter and status_filter not in ("all", "analisis", "comprado", "vendido"):
+        raise HTTPException(status_code=422, detail="Estado no válido. Usa: analisis, comprado o vendido.")
+    if status_filter and status_filter != "all":
+        query = query.where(Estimate.status == status_filter)
+    rows = db.scalars(query.order_by(Estimate.created_at.desc(), Estimate.id.desc()).limit(limit)).all()
+    return [estimate_summary(row) for row in rows]
 
 
 @router.get("/{estimate_id}", response_model=EstimateOut)
@@ -225,13 +271,12 @@ def update_final_purchase_price(
     db: Session = Depends(get_db),
 ) -> dict:
     """Recalcula y guarda el veredicto de negocio con un precio final de compra elegido."""
-    row = db.scalar(
-        select(Estimate)
-        .options(selectinload(Estimate.city), selectinload(Estimate.sector))
-        .where(Estimate.id == estimate_id, Estimate.org_id == user.org_id)
-    )
-    if row is None:
-        raise HTTPException(status_code=404, detail="Estimación no encontrada.")
+    row = get_owned_estimate(db, estimate_id, user.org_id)
+    if (row.status or "analisis") != "analisis":
+        raise HTTPException(
+            status_code=409,
+            detail="El precio final de compra ya quedó fijado: el proyecto fue comprado o vendido.",
+        )
     try:
         new_result = reassess_final_price(row.result, payload.final_purchase_price)
         result_clean = ValuationResult.model_validate(new_result).model_dump(mode="json")
@@ -242,6 +287,121 @@ def update_final_purchase_price(
     new_input["final_purchase_price"] = result_clean["final_purchase_price"]
     row.result = result_clean
     row.input = new_input
+    db.commit()
+    db.refresh(row)
+    return _estimate_out(row, row.city)
+
+
+@router.post("/{estimate_id}/purchase", response_model=EstimateOut)
+def purchase_project(
+    estimate_id: int,
+    payload: PurchaseRequest | None = None,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> dict:
+    """Marca el proyecto como comprado y fija el precio final de compra actual."""
+    row = get_owned_estimate(db, estimate_id, user.org_id)
+    if (row.status or "analisis") != "analisis":
+        raise HTTPException(status_code=409, detail="El proyecto ya fue comprado o vendido.")
+    purchase_date = (payload.purchase_date if payload else None) or _today()
+    if purchase_date > _today():
+        raise HTTPException(status_code=422, detail="La fecha de compra no puede ser futura.")
+    result = row.result or {}
+    investment = result.get("investment") or {}
+    purchase_price = float(
+        result.get("final_purchase_price") or investment.get("purchase_price") or result.get("purchase_price") or 0.0
+    )
+    if purchase_price <= 0:
+        raise HTTPException(status_code=422, detail="El proyecto no tiene un precio final de compra válido.")
+
+    row.status = "comprado"
+    row.purchased_at = purchase_date
+    row.purchase_price_final = purchase_price
+    row.sold_at = None
+    row.actual_sale_price = None
+    row.realized = None
+    db.commit()
+    db.refresh(row)
+    return _estimate_out(row, row.city)
+
+
+@router.post("/{estimate_id}/sell", response_model=EstimateOut)
+def sell_project(
+    estimate_id: int,
+    payload: SellRequest,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> dict:
+    """Marca el proyecto como vendido con el precio real de venta y calcula el resultado realizado."""
+    row = get_owned_estimate(db, estimate_id, user.org_id)
+    if (row.status or "analisis") != "comprado":
+        raise HTTPException(status_code=409, detail="Solo se puede vender un proyecto que esté marcado como comprado.")
+    sold_at = payload.sale_date or _today()
+    if sold_at > _today():
+        raise HTTPException(status_code=422, detail="La fecha de venta no puede ser futura.")
+    purchased_at = row.purchased_at
+    if purchased_at is not None and sold_at < purchased_at:
+        raise HTTPException(status_code=422, detail="La fecha de venta no puede ser anterior a la fecha de compra.")
+
+    result = row.result or {}
+    investment = result.get("investment") or {}
+    purchase_price = float(
+        row.purchase_price_final
+        or result.get("final_purchase_price")
+        or investment.get("purchase_price")
+        or result.get("purchase_price")
+        or 0.0
+    )
+    renovation_total = renovation_total_for(db, row.id)
+    step_total, _ = _rounding_steps(row.currency)
+    try:
+        realized = analyze_realized_sale(
+            purchase_price=purchase_price,
+            recommended_price=float(result.get("purchase_price") or purchase_price),
+            sale_price=float(payload.sale_price),
+            estimated_sale_price=float(result.get("sale_price") or 0.0),
+            estimated_net_profit=float(investment.get("net_profit") or 0.0),
+            renovation_total=renovation_total,
+            buy_cost=float(investment.get("buy_cost_pct") or 0.0) / 100.0,
+            sell_cost=float(investment.get("sell_cost_pct") or 0.0) / 100.0,
+            purchased_at=purchased_at,
+            sold_at=sold_at,
+            currency=row.currency,
+            step_total=step_total,
+        )
+        realized_clean = RealizedSale.model_validate(realized).model_dump(mode="json")
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+    row.status = "vendido"
+    row.sold_at = sold_at
+    row.actual_sale_price = realized_clean["sale_price"]
+    row.realized = realized_clean
+    db.commit()
+    db.refresh(row)
+    return _estimate_out(row, row.city)
+
+
+@router.post("/{estimate_id}/reopen", response_model=EstimateOut)
+def reopen_project(
+    estimate_id: int,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> dict:
+    """Revierte un paso del ciclo de vida: vendido -> comprado, o comprado -> análisis."""
+    row = get_owned_estimate(db, estimate_id, user.org_id)
+    current = row.status or "analisis"
+    if current == "vendido":
+        row.status = "comprado"
+        row.sold_at = None
+        row.actual_sale_price = None
+        row.realized = None
+    elif current == "comprado":
+        row.status = "analisis"
+        row.purchased_at = None
+        row.purchase_price_final = None
+    else:
+        raise HTTPException(status_code=409, detail="El proyecto ya está en análisis.")
     db.commit()
     db.refresh(row)
     return _estimate_out(row, row.city)

@@ -686,8 +686,35 @@ def seed_database(db: Session, include_demo_org: bool = True) -> None:
     db.commit()
 
 
+def ensure_schema_upgrades() -> None:
+    """Agrega columnas nuevas a tablas existentes (migración ligera sin Alembic).
+
+    Permite que bases SQLite creadas con versiones anteriores sigan funcionando al añadir
+    el ciclo de vida del proyecto (estado, compra y venta) sin borrar datos.
+    """
+    from sqlalchemy import inspect, text
+
+    inspector = inspect(engine)
+    if "estimates" not in inspector.get_table_names():
+        return
+    existing = {column["name"] for column in inspector.get_columns("estimates")}
+    additions = {
+        "status": "VARCHAR(20) NOT NULL DEFAULT 'analisis'",
+        "purchased_at": "DATE",
+        "sold_at": "DATE",
+        "purchase_price_final": "FLOAT",
+        "actual_sale_price": "FLOAT",
+        "realized": "JSON",
+    }
+    with engine.begin() as connection:
+        for name, ddl in additions.items():
+            if name not in existing:
+                connection.execute(text(f"ALTER TABLE estimates ADD COLUMN {name} {ddl}"))
+
+
 def init_db() -> None:
     Base.metadata.create_all(bind=engine)
+    ensure_schema_upgrades()
     from .config import settings
 
     if settings.seed_on_startup:

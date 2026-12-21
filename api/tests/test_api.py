@@ -874,3 +874,185 @@ def test_legal_documents_upload_download_update_delete(client, demo_headers, sec
     assert client.get(f"/api/legal-documents/{doc_id}/download", headers=demo_headers).status_code == 404
     remaining = client.get(f"/api/estimates/{estimate_id}/legal-documents", headers=demo_headers).json()
     assert [item["id"] for item in remaining] == [linked_id]
+
+
+def _fresh_org_headers(client, prefix="org"):
+    import uuid
+
+    email = f"{prefix}-{uuid.uuid4().hex[:8]}@valora.app"
+    response = client.post(
+        "/api/auth/register",
+        json={"org_name": f"Org {prefix}", "full_name": "Test User", "email": email, "password": "clave-segura-123"},
+    )
+    assert response.status_code == 201, response.text
+    return {"Authorization": f"Bearer {response.json()['access_token']}"}
+
+
+def test_lifecycle_purchase_sell_reopen_and_portfolio(client):
+    headers = _fresh_org_headers(client, "lifecycle")
+    other = _fresh_org_headers(client, "otra")
+
+    # Portafolio vacío al inicio
+    empty = client.get("/api/portfolio", headers=headers)
+    assert empty.status_code == 200, empty.text
+    assert empty.json()["counts"] == {"all": 0, "analisis": 0, "comprado": 0, "vendido": 0}
+    assert empty.json()["items"] == []
+    assert empty.json()["stats"]["realized_roi_pct"] is None
+
+    estimate = _create_basic_estimate(client, headers, label="Casa ciclo de vida")
+    estimate_id = estimate["id"]
+    recommended = estimate["result"]["purchase_price"]
+    # Ajustar precio final de compra antes de comprar (80% del recomendado)
+    custom_price = round(recommended * 0.8, -5)
+    priced = client.patch(f"/api/estimates/{estimate_id}/final-price", json={"final_purchase_price": custom_price}, headers=headers)
+    assert priced.status_code == 200, priced.text
+    assert priced.json()["status"] == "analisis"
+    assert priced.json()["realized"] is None
+
+    # No se puede vender antes de comprar
+    premature = client.post(f"/api/estimates/{estimate_id}/sell", json={"sale_price": 600_000_000}, headers=headers)
+    assert premature.status_code == 409
+
+    # Fecha de compra futura rechazada
+    assert client.post(
+        f"/api/estimates/{estimate_id}/purchase", json={"purchase_date": "2099-01-01"}, headers=headers
+    ).status_code == 422
+
+    # Comprar
+    bought = client.post(
+        f"/api/estimates/{estimate_id}/purchase", json={"purchase_date": "2026-01-15"}, headers=headers
+    )
+    assert bought.status_code == 200, bought.text
+    bought_data = bought.json()
+    assert bought_data["status"] == "comprado"
+    assert bought_data["purchased_at"] == "2026-01-15"
+    assert bought_data["purchase_price_final"] == custom_price
+    assert bought_data["sold_at"] is None and bought_data["realized"] is None
+
+    # No se puede comprar dos veces ni cambiar el precio final tras comprar
+    assert client.post(f"/api/estimates/{estimate_id}/purchase", json={}, headers=headers).status_code == 409
+    assert client.patch(
+        f"/api/estimates/{estimate_id}/final-price", json={"final_purchase_price": recommended}, headers=headers
+    ).status_code == 409
+
+    # Las adecuaciones sí se pueden registrar después de comprar
+    renov = client.post(
+        f"/api/estimates/{estimate_id}/renovations",
+        json={"description": "Pintura y pisos", "category": "pintura", "amount": 10_000_000, "status": "instalado"},
+        headers=headers,
+    )
+    assert renov.status_code == 201, renov.text
+    assert renov.json()["estimate"]["result"]["investment"]["renovation_total"] == 10_000_000
+
+    # Portafolio con un proyecto comprado
+    portfolio = client.get("/api/portfolio", headers=headers).json()
+    assert portfolio["counts"] == {"all": 1, "analisis": 0, "comprado": 1, "vendido": 0}
+    assert portfolio["stats"]["active_investment"] == pytest.approx(custom_price * 1.035 + 10_000_000, abs=1)
+    assert portfolio["stats"]["active_renovations"] == 10_000_000
+    item = portfolio["items"][0]
+    assert item["status"] == "comprado" and item["purchase_price_final"] == custom_price
+    assert item["purchased_at"] == "2026-01-15" and item["realized_profit"] is None
+
+    # Errores al vender: fecha anterior a la compra, fecha futura, precio inválido
+    assert client.post(
+        f"/api/estimates/{estimate_id}/sell", json={"sale_price": 700_000_000, "sale_date": "2025-12-31"}, headers=headers
+    ).status_code == 422
+    assert client.post(
+        f"/api/estimates/{estimate_id}/sell", json={"sale_price": 700_000_000, "sale_date": "2099-01-01"}, headers=headers
+    ).status_code == 422
+    assert client.post(
+        f"/api/estimates/{estimate_id}/sell", json={"sale_price": 0}, headers=headers
+    ).status_code == 422
+
+    # Vender con un precio real 8% superior al estimado
+    estimated_sale = bought_data["result"]["sale_price"]
+    actual_sale = round(estimated_sale * 1.08, -5)
+    sold = client.post(
+        f"/api/estimates/{estimate_id}/sell",
+        json={"sale_price": actual_sale, "sale_date": "2026-12-15"},
+        headers=headers,
+    )
+    assert sold.status_code == 200, sold.text
+    sold_data = sold.json()
+    realized = sold_data["realized"]
+    assert sold_data["status"] == "vendido"
+    assert sold_data["sold_at"] == "2026-12-15"
+    assert sold_data["actual_sale_price"] == actual_sale
+    assert realized["purchase_price"] == custom_price
+    assert realized["renovation_total"] == 10_000_000
+    assert realized["sale_price"] == actual_sale
+    assert realized["total_investment"] == pytest.approx(custom_price * 1.035 + 10_000_000, abs=1)
+    assert realized["sale_costs"] == pytest.approx(actual_sale * 0.04, abs=1)
+    assert realized["net_profit"] == pytest.approx(actual_sale * 0.96 - (custom_price * 1.035 + 10_000_000), abs=1)
+    assert realized["roi_pct"] == pytest.approx(realized["net_profit"] / realized["total_investment"] * 100, abs=0.05)
+    assert realized["sale_vs_estimated_pct"] == pytest.approx(8.0, abs=0.2)
+    assert realized["holding_days"] == 334
+    assert realized["annualized_return_pct"] is not None
+    assert realized["purchased_at"] == "2026-01-15" and realized["sold_at"] == "2026-12-15"
+
+    # Un proyecto vendido queda congelado para adecuaciones y no se puede volver a vender
+    assert client.post(
+        f"/api/estimates/{estimate_id}/renovations",
+        json={"description": "Extra", "category": "otros", "amount": 1_000_000},
+        headers=headers,
+    ).status_code == 409
+    assert client.post(f"/api/estimates/{estimate_id}/sell", json={"sale_price": actual_sale}, headers=headers).status_code == 409
+
+    # Portafolio con un proyecto vendido
+    portfolio = client.get("/api/portfolio", headers=headers).json()
+    assert portfolio["counts"] == {"all": 1, "analisis": 0, "comprado": 0, "vendido": 1}
+    assert portfolio["stats"]["active_investment"] == 0
+    assert portfolio["stats"]["realized_profit"] == pytest.approx(realized["net_profit"], abs=0.01)
+    assert portfolio["stats"]["realized_investment"] == pytest.approx(realized["total_investment"], abs=0.01)
+    assert portfolio["stats"]["realized_roi_pct"] == pytest.approx(realized["roi_pct"], abs=0.05)
+    sold_item = portfolio["items"][0]
+    assert sold_item["status"] == "vendido"
+    assert sold_item["realized_profit"] == pytest.approx(realized["net_profit"], abs=0.01)
+    assert sold_item["realized_roi_pct"] == pytest.approx(realized["roi_pct"], abs=0.05)
+    assert sold_item["actual_sale_price"] == actual_sale
+
+    # Filtros y búsqueda del portafolio + otro proyecto en análisis
+    second = _create_basic_estimate(client, headers, label="Apartamento en análisis")
+    assert second["status"] == "analisis"
+    portfolio = client.get("/api/portfolio", headers=headers).json()
+    assert portfolio["counts"] == {"all": 2, "analisis": 1, "comprado": 0, "vendido": 1}
+    only_sold = client.get("/api/portfolio", params={"status": "vendido"}, headers=headers).json()
+    assert [item["id"] for item in only_sold["items"]] == [estimate_id]
+    only_analysis = client.get("/api/portfolio", params={"status": "analisis"}, headers=headers).json()
+    assert [item["id"] for item in only_analysis["items"]] == [second["id"]]
+    searched = client.get("/api/portfolio", params={"q": "análisis"}, headers=headers).json()
+    assert [item["id"] for item in searched["items"]] == [second["id"]]
+    # El historial acepta filtro por estado
+    history_sold = client.get("/api/estimates", params={"status": "vendido"}, headers=headers).json()
+    assert [item["id"] for item in history_sold] == [estimate_id]
+    assert history_sold[0]["status"] == "vendido" and history_sold[0]["realized_profit"] == pytest.approx(realized["net_profit"], abs=0.01)
+
+    # Reabrir venta: vuelve a comprado conservando la compra y las adecuaciones
+    reopened_sale = client.post(f"/api/estimates/{estimate_id}/reopen", headers=headers)
+    assert reopened_sale.status_code == 200, reopened_sale.text
+    reopened_data = reopened_sale.json()
+    assert reopened_data["status"] == "comprado"
+    assert reopened_data["sold_at"] is None and reopened_data["actual_sale_price"] is None and reopened_data["realized"] is None
+    assert reopened_data["purchased_at"] == "2026-01-15" and reopened_data["purchase_price_final"] == custom_price
+    # Se pueden volver a editar adecuaciones
+    assert client.post(
+        f"/api/estimates/{estimate_id}/renovations",
+        json={"description": "Detalle adicional", "category": "otros", "amount": 500_000},
+        headers=headers,
+    ).status_code == 201
+    # Reabrir compra: vuelve a análisis y libera el precio final
+    reopened_buy = client.post(f"/api/estimates/{estimate_id}/reopen", headers=headers)
+    assert reopened_buy.status_code == 200, reopened_buy.text
+    reopened_buy_data = reopened_buy.json()
+    assert reopened_buy_data["status"] == "analisis"
+    assert reopened_buy_data["purchased_at"] is None and reopened_buy_data["purchase_price_final"] is None
+    assert client.patch(
+        f"/api/estimates/{estimate_id}/final-price", json={"final_purchase_price": recommended}, headers=headers
+    ).status_code == 200
+    assert client.post(f"/api/estimates/{estimate_id}/reopen", headers=headers).status_code == 409
+
+    # Aislamiento entre organizaciones
+    assert client.post(f"/api/estimates/{estimate_id}/purchase", json={}, headers=other).status_code == 404
+    assert client.post(f"/api/estimates/{estimate_id}/sell", json={"sale_price": 1_000_000}, headers=other).status_code == 404
+    assert client.post(f"/api/estimates/{estimate_id}/reopen", headers=other).status_code == 404
+    assert client.get("/api/portfolio", headers=other).json()["counts"]["all"] == 0

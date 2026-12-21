@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { AlertTriangle, CheckCircle2, Hammer, Pencil, Plus, Trash2, Wrench, X } from "lucide-react";
+import { AlertTriangle, CheckCircle2, Hammer, Lock, Pencil, Plus, Trash2, Wrench, X } from "lucide-react";
 import { Badge, Button, Field, Input, Select, Skeleton, Spinner, Textarea } from "@/components/ui";
 import { api, errorMessage } from "@/lib/api";
 import { cx, formatCurrency, formatDate } from "@/lib/format";
@@ -65,9 +65,11 @@ function emptyForm(): FormState {
 export function ProjectRenovations({
   estimate,
   onEstimateChange,
+  locked = false,
 }: {
   estimate: EstimateOut;
   onEstimateChange: (estimate: EstimateOut) => void;
+  locked?: boolean;
 }) {
   const estimateId = estimate.id;
   const currency = estimate.currency;
@@ -123,6 +125,7 @@ export function ProjectRenovations({
   };
 
   const startEdit = (item: RenovationItem) => {
+    if (locked) return;
     setEditingId(item.id);
     setForm({
       description: item.description,
@@ -139,6 +142,7 @@ export function ProjectRenovations({
   };
 
   const submit = async () => {
+    if (locked) return;
     setFormError(null);
     setNotice(null);
     const description = form.description.trim();
@@ -177,6 +181,7 @@ export function ProjectRenovations({
   };
 
   const remove = async (item: RenovationItem) => {
+    if (locked) return;
     if (!window.confirm(`¿Eliminar «${item.description}» de las adecuaciones?`)) return;
     setDeletingId(item.id);
     setFormError(null);
@@ -204,6 +209,22 @@ export function ProjectRenovations({
   return (
     <div className="grid gap-4 lg:grid-cols-[380px_minmax(0,1fr)]">
       {/* Formulario */}
+      {locked ? (
+        <section className="h-fit rounded-3xl border border-stone-200 bg-white p-5 shadow-card lg:sticky lg:top-24">
+          <div className="flex items-start gap-2.5">
+            <span className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-stone-100 text-stone-500">
+              <Lock className="h-4 w-4" />
+            </span>
+            <div>
+              <h2 className="font-display text-[17px] font-bold tracking-tight text-brand-950">Adecuaciones congeladas</h2>
+              <p className="mt-1 text-[12px] leading-relaxed text-stone-500">
+                El proyecto está vendido: las compras de adecuaciones quedaron guardadas como histórico y ya no se pueden agregar, editar ni eliminar.
+                Si necesitas corregirlas, reabre la venta desde la barra de estado del proyecto.
+              </p>
+            </div>
+          </div>
+        </section>
+      ) : (
       <section ref={formRef} className="h-fit scroll-mt-24 rounded-3xl border border-stone-200 bg-white p-5 shadow-card lg:sticky lg:top-24">
         <div className="flex items-start justify-between gap-2">
           <div className="flex items-start gap-2.5">
@@ -336,6 +357,8 @@ export function ProjectRenovations({
         </div>
       </section>
 
+      )}
+
       {/* Resumen + lista */}
       <div className="space-y-4">
         <section className="rounded-3xl border border-stone-200 bg-white p-5 shadow-card">
@@ -347,14 +370,20 @@ export function ProjectRenovations({
                 {items.length} {items.length === 1 ? "compra registrada" : "compras registradas"} · se suman a la inversión total del proyecto
               </p>
             </div>
-            <span className={cx("inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-[12px] font-bold", tone.chip)}>
-              <span className={cx("h-2 w-2 rounded-full", tone.dot)} /> {investment.verdict_label}
-            </span>
+            {locked ? (
+              <span className="inline-flex items-center gap-1.5 rounded-full border border-stone-200 bg-stone-50 px-3 py-1.5 text-[12px] font-bold text-stone-600">
+                <Lock className="h-3 w-3" /> Proyecto vendido
+              </span>
+            ) : (
+              <span className={cx("inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-[12px] font-bold", tone.chip)}>
+                <span className={cx("h-2 w-2 rounded-full", tone.dot)} /> {investment.verdict_label}
+              </span>
+            )}
           </div>
 
           <div className="mt-4 grid grid-cols-2 gap-2 sm:grid-cols-4">
             <div className="rounded-xl bg-stone-50 px-3 py-2.5">
-              <span className="block text-[10px] font-medium uppercase tracking-wide text-stone-400">Precio final de compra</span>
+              <span className="block text-[10px] font-medium uppercase tracking-wide text-stone-400">{locked ? "Precio de compra" : "Precio final de compra"}</span>
               <span className="mt-0.5 block font-display text-[14px] font-bold text-stone-900">{formatCurrency(investment.purchase_price, currency)}</span>
             </div>
             <div className="rounded-xl bg-amber-50/70 px-3 py-2.5">
@@ -366,7 +395,7 @@ export function ProjectRenovations({
               <span className="mt-0.5 block font-display text-[14px] font-bold text-brand-950">{formatCurrency(investment.total_investment, currency)}</span>
             </div>
             <div className="rounded-xl bg-stone-50 px-3 py-2.5">
-              <span className="block text-[10px] font-medium uppercase tracking-wide text-stone-400">Utilidad neta</span>
+              <span className="block text-[10px] font-medium uppercase tracking-wide text-stone-400">{locked ? "Utilidad proyectada" : "Utilidad neta"}</span>
               <span className={cx("mt-0.5 block font-display text-[14px] font-bold", investment.net_profit >= 0 ? "text-emerald-700" : "text-rose-700")}>
                 {investment.net_profit >= 0 ? "+" : "−"}
                 {formatCurrency(Math.abs(investment.net_profit), currency)}
@@ -376,7 +405,7 @@ export function ProjectRenovations({
 
           <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1 text-[11.5px] text-stone-500">
             <span>
-              Retorno anualizado:{" "}
+              {locked ? "Retorno proyectado" : "Retorno anualizado"}:{" "}
               <strong className={investment.spread_pp >= 0 ? "text-emerald-700" : investment.spread_pp >= -2 ? "text-amber-700" : "text-rose-700"}>
                 {investment.annualized_return_pct > 0 ? "+" : ""}
                 {investment.annualized_return_pct.toFixed(1)}%
@@ -384,14 +413,16 @@ export function ProjectRenovations({
               (exigido {investment.required_return_pct.toFixed(1)}%)
             </span>
             <span>
-              Venta estimada: <strong className="text-stone-700">{formatCurrency(estimate.result.sale_price, currency)}</strong> en {investment.horizon_years} {investment.horizon_years === 1 ? "año" : "años"}
+              {locked ? "Venta estimada original" : "Venta estimada"}: <strong className="text-stone-700">{formatCurrency(estimate.result.sale_price, currency)}</strong> en {investment.horizon_years} {investment.horizon_years === 1 ? "año" : "años"}
             </span>
           </div>
           <p className="mt-2.5 flex items-start gap-1.5 rounded-xl bg-stone-50 px-3 py-2 text-[11px] leading-relaxed text-stone-500">
             <Wrench className="mt-0.5 h-3.5 w-3.5 shrink-0 text-stone-400" />
-            Las adecuaciones son costo de inversión: el precio de venta estimado no cambia automáticamente. Si las obras mejoran el estado del inmueble, vuelve a la calculadora y estima con el estado final para reflejarlo en el precio de venta.
+            {locked
+              ? "Estas cifras son la proyección original del proyecto con las adecuaciones registradas. El resultado real de la venta (utilidad, ROI y retorno anualizado) aparece en el resumen del proyecto y en el portafolio."
+              : "Las adecuaciones son costo de inversión: el precio de venta estimado no cambia automáticamente. Si las obras mejoran el estado del inmueble, vuelve a la calculadora y estima con el estado final para reflejarlo en el precio de venta."}
           </p>
-          {notice && (
+          {notice && !locked && (
             <p className="mt-2.5 flex items-center gap-1.5 text-[12px] font-medium text-emerald-700">
               <CheckCircle2 className="h-3.5 w-3.5" /> {notice}
             </p>
@@ -449,27 +480,29 @@ export function ProjectRenovations({
                       </div>
                       <div className="flex shrink-0 items-center justify-between gap-3 sm:flex-col sm:items-end">
                         <span className="font-display text-[16px] font-extrabold tracking-tight text-brand-950">{formatCurrency(item.amount, item.currency)}</span>
-                        <div className="flex items-center gap-1">
-                          <button
-                            type="button"
-                            onClick={() => startEdit(item)}
-                            className="grid h-8 w-8 place-items-center rounded-lg text-stone-400 transition-colors hover:bg-brand-50 hover:text-brand-800"
-                            title="Editar compra"
-                            aria-label={`Editar ${item.description}`}
-                          >
-                            <Pencil className="h-3.5 w-3.5" />
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => void remove(item)}
-                            disabled={deletingId === item.id}
-                            className="grid h-8 w-8 place-items-center rounded-lg text-stone-400 transition-colors hover:bg-rose-50 hover:text-rose-600 disabled:opacity-40"
-                            title="Eliminar compra"
-                            aria-label={`Eliminar ${item.description}`}
-                          >
-                            {deletingId === item.id ? <Spinner className="h-3.5 w-3.5" /> : <Trash2 className="h-3.5 w-3.5" />}
-                          </button>
-                        </div>
+                        {!locked && (
+                          <div className="flex items-center gap-1">
+                            <button
+                              type="button"
+                              onClick={() => startEdit(item)}
+                              className="grid h-8 w-8 place-items-center rounded-lg text-stone-400 transition-colors hover:bg-brand-50 hover:text-brand-800"
+                              title="Editar compra"
+                              aria-label={`Editar ${item.description}`}
+                            >
+                              <Pencil className="h-3.5 w-3.5" />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => void remove(item)}
+                              disabled={deletingId === item.id}
+                              className="grid h-8 w-8 place-items-center rounded-lg text-stone-400 transition-colors hover:bg-rose-50 hover:text-rose-600 disabled:opacity-40"
+                              title="Eliminar compra"
+                              aria-label={`Eliminar ${item.description}`}
+                            >
+                              {deletingId === item.id ? <Spinner className="h-3.5 w-3.5" /> : <Trash2 className="h-3.5 w-3.5" />}
+                            </button>
+                          </div>
+                        )}
                       </div>
                     </div>
                   </li>

@@ -1,6 +1,6 @@
 # Valora · Valoración inmobiliaria por comparables, riesgo y negocio
 
-Aplicación web **multi-inmobiliaria** para calcular cuánto vale una propiedad, cuánto debería pagarse por ella, cuánto podría venderse y si la compra es un buen negocio. Cubre **Bogotá, Cali y Funza (COP, m²)** e **Indianápolis (USD, ft²)**, con apartamentos, casas, apartaestudios y **lotes**, mapa interactivo con **capas de riesgo geológico y seguridad**, y un motor explicable que ajusta el precio por atributos y por riesgo. Cada proyecto incluye además **adecuaciones y compras**, **perfil público para mostrar la casa** y una **sección jurídica** con documentos y contratos.
+Aplicación web **multi-inmobiliaria** para calcular cuánto vale una propiedad, cuánto debería pagarse por ella, cuánto podría venderse y si la compra es un buen negocio. Cubre **Bogotá, Cali y Funza (COP, m²)** e **Indianápolis (USD, ft²)**, con apartamentos, casas, apartaestudios y **lotes**, mapa interactivo con **capas de riesgo geológico y seguridad**, y un motor explicable que ajusta el precio por atributos y por riesgo. Cada proyecto incluye además **ciclo de vida de compra y venta (con portafolio histórico)**, **adecuaciones y compras**, **perfil público para mostrar la casa** y una **sección jurídica** con documentos y contratos.
 
 > Las estimaciones son **referenciales** y no reemplazan un avalúo certificado ni constituyen asesoría financiera personalizada.
 
@@ -24,8 +24,10 @@ Capturas tomadas de la aplicación en ejecución (cuenta demo, diciembre de 2026
 | ![Adecuaciones y compras del proyecto](docs/screenshots/13-proyecto-adecuaciones.png) | ![Perfil público del inmueble](docs/screenshots/15a-perfil-publico-hero.png) |
 | **Editor del perfil público y fotos** | **Sección jurídica y documentos** |
 | ![Editor del perfil público con fotos](docs/screenshots/14-proyecto-perfil-publico.png) | ![Sección jurídica y documentos del proyecto](docs/screenshots/16-proyecto-juridico.png) |
+| **Proyecto vendido: resultado realizado** | **Portafolio: compradas, vendidas y en análisis** |
+| ![Proyecto vendido con utilidad y retorno realizados](docs/screenshots/17-proyecto-vendido.png) | ![Portafolio con propiedades compradas, vendidas y en análisis](docs/screenshots/18-portafolio.png) |
 
-Más capturas: [perfil público completo](docs/screenshots/15-perfil-publico.png) · [vista móvil: panel](docs/screenshots/10-movil-panel.png) · [vista móvil: mapa](docs/screenshots/11-movil-mapa.png).
+Más capturas: [portafolio filtrado por búsqueda](docs/screenshots/18b-portafolio-filtro.png) · [perfil público completo](docs/screenshots/15-perfil-publico.png) · [vista móvil: panel](docs/screenshots/10-movil-panel.png) · [vista móvil: mapa](docs/screenshots/11-movil-mapa.png).
 
 ## Arquitectura
 
@@ -178,16 +180,30 @@ cd api
   - **Desglose** de todos los ajustes: atributos, luego riesgo geológico y seguridad, con valor de mercado y precio de compra.
   - **Comparables usados** con peso, precio ajustado y enlace a la publicación; se resaltan en el mapa y el mapa vuela hacia ellos.
 - Si editas el formulario o mueves el punto después de calcular, aparece un aviso de datos desactualizados.
-- **Historial** de la organización (con veredicto, precio final de compra y resultado); puedes reabrir estimaciones de cualquier ciudad.
-- Botón **«Adecuaciones, perfil y jurídico»** en el resultado: abre el proyecto del inmueble.
+- **Historial** de la organización (con veredicto, precio final de compra, resultado y chip de estado —Comprada/Vendida—); puedes reabrir estimaciones de cualquier ciudad.
+- Botón **«Adecuaciones, perfil y jurídico»** en el resultado: abre el proyecto del inmueble, donde se marca como comprado o vendido.
 
 ### `/app/proyectos/[id]` — Proyecto del inmueble
 
-Cada estimación se convierte en un proyecto con tres pestañas. El encabezado resume el negocio (precio final, adecuaciones, inversión total, venta estimada, utilidad neta, retorno anualizado y veredicto) y se actualiza en vivo.
+Cada estimación se convierte en un proyecto con tres pestañas. El encabezado resume el negocio (precio final, adecuaciones, inversión total, venta estimada, utilidad neta, retorno anualizado y veredicto) y se actualiza en vivo; cuando el proyecto está vendido, el resumen cambia al resultado real (precio de compra, adecuaciones, inversión total, precio real de venta, utilidad realizada y retorno realizado).
 
+- **Ciclo de vida del proyecto (En análisis → Comprada → Vendida)**:
+  - **«Comprar inmueble»** fija el precio final de compra elegido en la calculadora y la fecha de compra (por defecto hoy) y pasa el proyecto a **Comprada**. A partir de ese momento el precio final queda bloqueado en la calculadora (para cambiarlo hay que volver a análisis con «Volver a análisis»).
+  - Con el proyecto comprado se pueden seguir registrando adecuaciones. **«Marcar como vendida»** pide el precio real de venta y la fecha (no anterior a la compra ni futura), pasa el proyecto a **Vendida** y calcula la utilidad, el ROI y el retorno anualizado realizados, incluida la comparación contra el precio de venta estimado.
+  - Un proyecto vendido conserva el histórico: las adecuaciones quedan **congeladas** (solo lectura) y la sección jurídica y el perfil público siguen disponibles. **«Reabrir venta»** devuelve el proyecto a Comprada y borra el resultado de la venta; desde Comprada se puede volver a Análisis.
+  - Barra de estado con los tres pasos, fecha y resumen del resultado, mensajes de confirmación y validación.
 - **Adecuaciones y compras**: registra las compras o gastos de adecuación de la casa (descripción, categoría —pintura, baños, cocina, pisos, eléctrico, plomería, carpintería, ventanas, fachada, jardín, otros—, proveedor, monto, fecha, estado —planeado, comprado, instalado— y notas), con sugerencias rápidas, edición, eliminación y total por categoría. **Cada compra se suma a la inversión total del proyecto y recalcula automáticamente utilidad, retorno y veredicto.** Las adecuaciones son costo de inversión: el precio de venta estimado no cambia automáticamente; si las obras mejoran el estado del inmueble, se recomienda volver a estimar con el estado final.
 - **Perfil público**: ficha comercial para mostrar la casa a clientes, con titular, descripción, precio de venta publicado (opcional; si se deja vacío se usa el precio de venta estimado), datos de contacto del asesor y galería de fotos (JPG, PNG o WebP de hasta 8 MB; portada, cambio de portada y eliminación). El perfil se guarda como **borrador** y se publica con un interruptor; al publicarlo se obtiene un enlace `/p/{slug}` para copiar o abrir. La ficha pública **no expone riesgo, inversión, comparables ni documentos jurídicos**.
 - **Jurídico y documentos**: expediente administrativo de la casa con documentos y contratos (certificado de tradición y libertad, escritura pública, contrato de compraventa, promesa, arrendamiento, poder, licencia de construcción, impuesto predial, acta de entrega, otros). Cada documento tiene título, tipo, estado (pendiente, recibido, firmado, radicado), fecha, notas, archivo adjunto opcional (PDF, Word, imagen, Excel o TXT de hasta 15 MB) y enlace externo opcional; se puede editar, reemplazar el archivo, descargar con autenticación y eliminar. Los archivos son privados de la organización y nunca se sirven en el perfil público.
+
+### `/app/portafolio` — Portafolio de propiedades
+
+Vista dedicada al histórico de la organización (enlace **Portafolio** en la navegación superior):
+
+- **Totales por estado**: en análisis, compradas (con inversión activa incluida la compra y las adecuaciones) y vendidas (con ganancia realizada), además del **retorno realizado** agregado de las ventas cerradas.
+- **Tarjetas por proyecto** con estado, ciudad, sector, tipo, área, precio final de compra, adecuaciones, venta estimada o real, utilidad estimada o realizada, fecha relevante (creado, comprado o vendido) y retorno (anualizado proyectado o ROI y anualizado realizados). Cada tarjeta abre `/app/proyectos/{id}`.
+- **Filtros** por estado (Todas, En análisis, Compradas, Vendidas) con contadores y **búsqueda** por título, sector, ciudad o tipo. Los totales se muestran por moneda (COP y USD) cuando la organización tiene proyectos en varias ciudades.
+- Estado vacío con explicación del flujo y enlace a la calculadora.
 
 ### `/p/[slug]` — Perfil público del inmueble
 
@@ -310,9 +326,22 @@ En la UI, la barra deslizable y el campo numérico parten del precio recomendado
 - El sector se toma del seleccionado o del más cercano (4.5 km en Colombia, 9 km en Indianápolis). Cada sector define plusvalía anual esperada, seguridad y precio de referencia en la semilla.
 - Fase 2 (no incluida): modelo hedónico con LightGBM + SHAP usando el histórico de `Estimate`, `risk_zones` oficiales y series de precios.
 
-### 4.6 Proyecto: adecuaciones, perfil público y jurídico
+### 4.6 Proyecto: ciclo de vida, adecuaciones, perfil público y jurídico
 
-- **Modelo de datos**: `renovation_items` (compras de adecuación por estimación), `public_profiles` (uno por estimación, con `slug` único y estado de publicación), `project_photos` (fotos del perfil) y `legal_documents` (documentos/contratos con archivo o enlace). Todas las tablas llevan `org_id`/`estimate_id` y se filtran por la organización autenticada.
+- **Modelo de datos**: `estimates` añade `status` (`analisis` | `comprado` | `vendido`, por defecto `analisis`), `purchased_at`, `sold_at`, `purchase_price_final`, `actual_sale_price` y `realized` (resultado de la venta en JSON); `renovation_items` (compras de adecuación por estimación), `public_profiles` (uno por estimación, con `slug` único y estado de publicación), `project_photos` (fotos del perfil) y `legal_documents` (documentos/contratos con archivo o enlace). Todas las tablas llevan `org_id`/`estimate_id` y se filtran por la organización autenticada. Al arrancar, `ensure_schema_upgrades()` agrega las columnas nuevas a bases SQLite existentes sin borrar datos.
+- **Resultado realizado de la venta** (`analyze_realized_sale` en `services/valuation.py`): con `P` = precio final fijado al comprar, `A` = adecuaciones acumuladas, `V` = precio real de venta, `c_c` = costo de compra, `c_v` = costo de venta y `d` = días de tenencia:
+
+  ```
+  inversión_total   = P × (1 + c_c) + A
+  costos_venta      = V × c_v
+  ingreso_neto      = V − costos_venta
+  utilidad_real     = ingreso_neto − inversión_total
+  roi               = utilidad_real / inversión_total
+  retorno_anualizado = (1 + roi)^(365 / d) − 1     (si d > 0 y roi > −1)
+  venta_vs_estimado = (V / venta_estimada − 1) × 100
+  ```
+
+  Las adecuaciones son editables durante el estado Comprada y quedan bloqueadas cuando el proyecto está Vendida. El precio final de compra solo se puede ajustar en estado Análisis. Las transiciones inválidas (comprar dos veces, vender sin comprar, fechas futuras o venta anterior a la compra) responden `409`/`422`. `GET /api/portfolio` devuelve contadores por estado, totales (inversión activa, adecuaciones activas, utilidad realizada, inversión realizada y ROI realizado) e ítems filtrables por estado y texto, siempre acotados a la organización.
 - **Recálculo**: las mutaciones de adecuaciones llaman a `recalculate_estimate()` → `reassess_final_price(result, precio_final_actual, renovation_total=A)` y guardan el resultado en `estimates.result`; el historial refleja el nuevo veredicto y utilidad.
 - **Privacidad**: el perfil público solo se sirve si `is_published = true`; las fotos públicas solo responden con el perfil publicado (el propietario las previsualiza con un endpoint autenticado `/api/profile/photos/{id}/content`). Los documentos jurídicos se descargan únicamente con JWT y pertenencia a la organización. El catálogo de un perfil público no incluye coordenadas exactas ni datos internos.
 - **Archivos**: se guardan en `UPLOAD_DIR` (por defecto `api/uploads/`) con nombres aleatorios y se eliminan al borrar el registro; las rutas se resuelven de forma segura. Límites: 8 MB por foto (JPG/PNG/WebP) y 15 MB por documento (PDF/Word/imagen/Excel/TXT). En producción se recomienda sustituir `services/storage.py` por un bucket de objetos (S3, Supabase Storage, GCS) con URLs firmadas.
@@ -404,9 +433,13 @@ Autenticación: `Authorization: Bearer <token>`. Documentación completa en `/do
 | GET | `/api/properties` | Catálogo paginado (ciudad, fuente, tipo, texto) |
 | GET | `/api/properties/{id}` | Detalle de una propiedad visible |
 | POST | `/api/estimates` | Calcula y guarda valoración, riesgo, compra, venta y veredicto (acepta `final_purchase_price` opcional) |
-| PATCH | `/api/estimates/{id}/final-price` | Fija el precio final de compra y recalcula/guarda el veredicto de negocio |
-| GET | `/api/estimates` | Historial de la organización con veredicto y precio de compra |
-| GET | `/api/estimates/{id}` | Detalle completo de una estimación |
+| PATCH | `/api/estimates/{id}/final-price` | Fija el precio final de compra y recalcula/guarda el veredicto de negocio (solo en estado Análisis) |
+| GET | `/api/estimates` | Historial de la organización con veredicto, precio de compra y estado (`?status=analisis|comprado|vendido`) |
+| GET | `/api/estimates/{id}` | Detalle completo de una estimación (incluye estado, fechas y resultado realizado) |
+| POST | `/api/estimates/{id}/purchase` | Marca el proyecto como comprado (`purchase_date` opcional) y fija el precio final de compra |
+| POST | `/api/estimates/{id}/sell` | Marca el proyecto como vendido con `sale_price` y `sale_date` opcional; calcula utilidad, ROI y retorno realizados |
+| POST | `/api/estimates/{id}/reopen` | Revierte un paso del ciclo: Vendida → Comprada o Comprada → Análisis |
+| GET | `/api/portfolio` | Portafolio de la organización con contadores, totales e ítems (`?status=` y `?q=`) |
 | GET / POST | `/api/estimates/{id}/renovations` | Lista / registra compras de adecuaciones (devuelve el proyecto recalculado) |
 | PUT / DELETE | `/api/estimates/{id}/renovations/{item_id}` | Edita / elimina una compra y recalcula el proyecto |
 | GET / PATCH | `/api/estimates/{id}/profile` | Consulta / actualiza el perfil público (titular, descripción, precio, contacto, publicación) |
@@ -490,18 +523,19 @@ Para escalar a más publicaciones conviene PostgreSQL + PostGIS (consultas `ST_D
 ## 9. Pruebas y verificación
 
 ```bash
-cd api && .venv/bin/python -m pytest -q    # 34 passed
+cd api && .venv/bin/python -m pytest -q    # 36 passed
 cd web && npx tsc --noEmit && npm run lint && npm run build
 ```
 
 - **Backend** (`api/tests/`):
-  - `test_valuation.py`: unidades, cuantiles, rango, ajustes por atributos, ampliación de radio, ausencia de comparables, Indianápolis ft², descuento por riesgo, fórmula de compra/venta/inversión, veredicto favorable y desfavorable, desglose de lote (solo área + riesgo), re-evaluación con precio final de compra (precio recomendado por defecto, venta y punto de equilibrio invariantes, veredicto que mejora al bajar el precio y empeora al subirlo) y adecuaciones sumadas a la inversión (menor utilidad, menor retorno, punto de equilibrio ajustado, conservación al reevaluar el precio final y deterioro del veredicto con obras costosas).
-  - `test_api.py`: auth, registro y conflicto, 4 ciudades, sectores, zonas de riesgo y evaluación de puntos (Cali Siloé riesgo alto vs. Granada seguro; Funza seguridad media), estimaciones en Bogotá, Cali, Funza e Indianápolis (construidos y lotes), validaciones, horizonte configurable, `PATCH /api/estimates/{id}/final-price` con persistencia en detalle e historial, creación con precio final personalizado, CRUD de adecuaciones con recálculo del proyecto y conservación del precio final, perfil público (borrador, publicación, fotos, portada, precio publicado vs. estimado, foto pública solo si está publicado, aislamiento entre organizaciones), documentos jurídicos (carga y descarga de PDF, enlace externo, actualización con reemplazo de archivo, validaciones, eliminación y aislamiento), scraping planificado rechazado, CSV + fila inválida + privacidad, plantilla, miembros y permisos.
+  - `test_valuation.py`: unidades, cuantiles, rango, ajustes por atributos, ampliación de radio, ausencia de comparables, Indianápolis ft², descuento por riesgo, fórmula de compra/venta/inversión, veredicto favorable y desfavorable, desglose de lote (solo área + riesgo), re-evaluación con precio final de compra (precio recomendado por defecto, venta y punto de equilibrio invariantes, veredicto que mejora al bajar el precio y empeora al subirlo), adecuaciones sumadas a la inversión (menor utilidad, menor retorno, punto de equilibrio ajustado, conservación al reevaluar el precio final y deterioro del veredicto con obras costosas) y resultado realizado de la venta (utilidad, ROI, anualizado, comparación con el estimado, pérdida y retorno nulo sin días de tenencia).
+  - `test_api.py`: auth, registro y conflicto, 4 ciudades, sectores, zonas de riesgo y evaluación de puntos (Cali Siloé riesgo alto vs. Granada seguro; Funza seguridad media), estimaciones en Bogotá, Cali, Funza e Indianápolis (construidos y lotes), validaciones, horizonte configurable, `PATCH /api/estimates/{id}/final-price` con persistencia en detalle e historial, creación con precio final personalizado, CRUD de adecuaciones con recálculo del proyecto y conservación del precio final, perfil público (borrador, publicación, fotos, portada, precio publicado vs. estimado, foto pública solo si está publicado, aislamiento entre organizaciones), documentos jurídicos (carga y descarga de PDF, enlace externo, actualización con reemplazo de archivo, validaciones, eliminación y aislamiento), ciclo de vida completo (comprar, vender con precio real, reabrir venta y compra, bloqueo de precio final y adecuaciones tras vender, validaciones de fechas/precio/transiciones, portafolio con contadores, totales, filtros y búsqueda, aislamiento entre organizaciones), scraping planificado rechazado, CSV + fila inválida + privacidad, plantilla, miembros y permisos.
 - **Frontend** (verificado con Playwright sobre Chrome real):
   - Login demo, explorar en las 4 ciudades, activar/desactivar capas de riesgo geológico y seguridad, vista previa de riesgo.
   - Estimaciones de apartamento (Bogotá), casa en zona de riesgo alto (Cali, Siloé), lote (Funza), single family (Indianápolis), con veredicto y desglose.
   - Simulador de precio final de compra: barra deslizable y campo numérico, cambio de veredicto al bajar/subir el precio, retorno al recomendado y persistencia al recargar desde el historial.
   - Proyecto: alta, edición y eliminación de compras de adecuaciones con actualización del veredicto; perfil público con fotos, portada, publicación y vista pública en `/p/{slug}` (galería, precio, contacto y sin datos internos); sección jurídica con documentos, enlace externo, adjunto PDF, cambio de estado, descarga y eliminación.
+  - Ciclo de vida y portafolio: proyecto en Cali (Granada) marcado como comprado (fecha y precio final fijados), adecuaciones registradas, venta con precio real superior al estimado (resumen realizado, utilidad, ROI y retorno anualizado, adecuaciones congeladas, sin botones de edición); proyecto en Cali (Siloé) que queda comprado; proyecto en Bogotá (Chapinero) que queda en análisis; portafolio con contadores, totales por moneda, tarjetas de los tres estados, filtros Todas/En análisis/Compradas/Vendidas, búsqueda, apertura del proyecto vendido desde su tarjeta y chips de estado en el historial. Sin errores de consola ni respuestas HTTP ≥ 400.
   - Scraping en vivo desde la UI: Fincaraiz Cali y Estately Indianápolis.
   - Flujos previos: expansión de propiedad, «Estimar una similar», selección de comparables en el mapa, historial entre ciudades, importación CSV, registro de nueva organización con aislamiento, alta de miembro y vista móvil.
 
@@ -518,4 +552,5 @@ cd web && npx tsc --noEmit && npm run lint && npm run build
 7. **Producto**: reportes PDF, comparación de escenarios, favoritos, alertas, facturación por plan, auditoría y recuperación de contraseña.
 8. **Datos de EE. UU.**: los atributos que Estately no publica (estado, pintura, baños, pisos, parqueaderos) se rellenan con valores neutros; conviene enriquecerlos con el MLS o captura manual.
 9. **Archivos y jurídico**: el almacenamiento local (`api/uploads/`) sirve para desarrollo; en producción usar objetos gestionados con cifrado, antivirus y respaldo. La sección jurídica organiza documentos y contratos, pero no genera plantillas legales ni firma electrónica. Las fotos del perfil son ilustrativas en la demo.
-10. **Adecuaciones y precio de venta**: las adecuaciones se registran como costo de inversión; el modelo no revaloriza automáticamente el inmueble por las obras. Si las mejoras cambian el estado o las características, se debe volver a estimar el precio de venta con el estado final.
+10. **Ciclo de vida y resultado realizado**: la venta registra un precio y fecha únicos por proyecto y calcula utilidad sin financiación, impuestos detallados, arriendo ni costos de mantenimiento; no hay historial de múltiples compras/ventas del mismo inmueble ni edición del resultado sin reabrir la venta. Los totales del portafolio se muestran por moneda sin conversión.
+11. **Adecuaciones y precio de venta**: las adecuaciones se registran como costo de inversión; el modelo no revaloriza automáticamente el inmueble por las obras. Si las mejoras cambian el estado o las características, se debe volver a estimar el precio de venta con el estado final.

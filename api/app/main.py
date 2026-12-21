@@ -4,7 +4,20 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from .config import settings
-from .routers import auth, catalog, comparables, estimates, legal, org, profiles, properties, renovations, risk, scraping
+from .routers import (
+    auth,
+    catalog,
+    comparables,
+    estimates,
+    legal,
+    org,
+    portfolio,
+    profiles,
+    properties,
+    renovations,
+    risk,
+    scraping,
+)
 from .seed import init_db
 
 
@@ -46,6 +59,7 @@ for router in (
     risk.router,
     properties.router,
     estimates.router,
+    portfolio.router,
     renovations.router,
     profiles.router,
     legal.router,

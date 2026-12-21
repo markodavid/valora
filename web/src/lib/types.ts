@@ -305,6 +305,30 @@ export interface EstimateInput {
   label: string | null;
 }
 
+export type ProjectStatus = "analisis" | "comprado" | "vendido";
+
+export interface RealizedSale {
+  currency: string;
+  purchase_price: number;
+  recommended_purchase_price: number;
+  renovation_total: number;
+  buy_cost_pct: number;
+  sell_cost_pct: number;
+  total_investment: number;
+  sale_price: number;
+  sale_costs: number;
+  net_sale_proceeds: number;
+  net_profit: number;
+  roi_pct: number;
+  annualized_return_pct: number | null;
+  holding_days: number;
+  purchased_at: string | null;
+  sold_at: string;
+  estimated_sale_price: number;
+  estimated_net_profit: number;
+  sale_vs_estimated_pct: number;
+}
+
 export interface EstimateOut {
   id: number;
   created_at: string;
@@ -319,6 +343,12 @@ export interface EstimateOut {
   currency: string;
   input: EstimateInput;
   result: ValuationResult;
+  status: ProjectStatus;
+  purchased_at: string | null;
+  sold_at: string | null;
+  purchase_price_final: number | null;
+  actual_sale_price: number | null;
+  realized: RealizedSale | null;
 }
 
 export interface EstimateSummary {
@@ -342,6 +372,40 @@ export interface EstimateSummary {
   verdict_label: string;
   comps_used: number;
   confidence: Confidence;
+  status: ProjectStatus;
+  purchased_at: string | null;
+  sold_at: string | null;
+  purchase_price_final: number | null;
+  actual_sale_price: number | null;
+  renovation_total: number;
+  total_investment: number;
+  net_profit: number;
+  annualized_return_pct: number;
+  realized_profit: number | null;
+  realized_roi_pct: number | null;
+  realized_annualized_pct: number | null;
+  realized_investment: number | null;
+}
+
+export interface PortfolioCounts {
+  all: number;
+  analisis: number;
+  comprado: number;
+  vendido: number;
+}
+
+export interface PortfolioStats {
+  active_investment: number;
+  active_renovations: number;
+  realized_profit: number;
+  realized_investment: number;
+  realized_roi_pct: number | null;
+}
+
+export interface PortfolioResponse {
+  counts: PortfolioCounts;
+  stats: PortfolioStats;
+  items: EstimateSummary[];
 }
 
 export interface User {

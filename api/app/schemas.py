@@ -366,6 +366,37 @@ class FinalPriceRequest(BaseModel):
     final_purchase_price: float = Field(gt=0, le=1e13, description="Precio final de compra que se pagaría por el inmueble")
 
 
+class PurchaseRequest(BaseModel):
+    purchase_date: date | None = Field(default=None, description="Fecha de compra (por defecto, hoy)")
+
+
+class SellRequest(BaseModel):
+    sale_price: float = Field(gt=0, le=1e13, description="Precio real al que se vendió el inmueble")
+    sale_date: date | None = Field(default=None, description="Fecha de venta (por defecto, hoy)")
+
+
+class RealizedSale(BaseModel):
+    currency: str
+    purchase_price: float
+    recommended_purchase_price: float
+    renovation_total: float
+    buy_cost_pct: float
+    sell_cost_pct: float
+    total_investment: float
+    sale_price: float
+    sale_costs: float
+    net_sale_proceeds: float
+    net_profit: float
+    roi_pct: float
+    annualized_return_pct: float | None = None
+    holding_days: int
+    purchased_at: date | None = None
+    sold_at: date
+    estimated_sale_price: float
+    estimated_net_profit: float
+    sale_vs_estimated_pct: float
+
+
 class EstimateOut(BaseModel):
     id: int
     created_at: datetime
@@ -380,6 +411,12 @@ class EstimateOut(BaseModel):
     currency: str
     input: dict[str, Any]
     result: ValuationResult
+    status: Literal["analisis", "comprado", "vendido"] = "analisis"
+    purchased_at: date | None = None
+    sold_at: date | None = None
+    purchase_price_final: float | None = None
+    actual_sale_price: float | None = None
+    realized: RealizedSale | None = None
 
 
 class EstimateSummary(BaseModel):
@@ -403,6 +440,40 @@ class EstimateSummary(BaseModel):
     verdict_label: str
     comps_used: int
     confidence: str
+    status: str = "analisis"
+    purchased_at: date | None = None
+    sold_at: date | None = None
+    purchase_price_final: float | None = None
+    actual_sale_price: float | None = None
+    renovation_total: float = 0.0
+    total_investment: float = 0.0
+    net_profit: float = 0.0
+    annualized_return_pct: float = 0.0
+    realized_profit: float | None = None
+    realized_roi_pct: float | None = None
+    realized_annualized_pct: float | None = None
+    realized_investment: float | None = None
+
+
+class PortfolioCounts(BaseModel):
+    all: int = 0
+    analisis: int = 0
+    comprado: int = 0
+    vendido: int = 0
+
+
+class PortfolioStats(BaseModel):
+    active_investment: float = 0.0
+    active_renovations: float = 0.0
+    realized_profit: float = 0.0
+    realized_investment: float = 0.0
+    realized_roi_pct: float | None = None
+
+
+class PortfolioResponse(BaseModel):
+    counts: PortfolioCounts
+    stats: PortfolioStats
+    items: list[EstimateSummary]
 
 
 # ---------- Scraping / importación ----------

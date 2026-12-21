@@ -5,9 +5,12 @@ import pytest
 
 from app.models import RiskZone
 from app.services.risk import circle_polygon
+from datetime import date
+
 from app.services.valuation import (
     SQFT_TO_M2,
     age_factor,
+    analyze_realized_sale,
     area_to_local,
     area_to_m2,
     haversine_m,
@@ -464,3 +467,51 @@ def test_renovation_total_is_added_to_investment_and_lowers_break_even_and_verdi
     assert heavy["investment"]["net_profit"] < 0
     assert heavy["investment"]["verdict"] == "no_comprar"
     assert heavy["investment"]["break_even_purchase_price"] >= 0
+
+
+def test_analyze_realized_sale_computes_realized_profit_roi_and_annualized():
+    realized = analyze_realized_sale(
+        purchase_price=500_000_000,
+        recommended_price=520_000_000,
+        sale_price=650_000_000,
+        estimated_sale_price=640_000_000,
+        estimated_net_profit=100_000_000,
+        renovation_total=30_000_000,
+        buy_cost=0.035,
+        sell_cost=0.04,
+        purchased_at=date(2025, 1, 1),
+        sold_at=date(2026, 1, 1),
+        currency="COP",
+        step_total=100_000,
+    )
+    assert realized["purchase_price"] == 500_000_000
+    assert realized["sale_price"] == 650_000_000
+    assert realized["total_investment"] == pytest.approx(547_500_000)
+    assert realized["sale_costs"] == pytest.approx(26_000_000)
+    assert realized["net_sale_proceeds"] == pytest.approx(624_000_000)
+    assert realized["net_profit"] == pytest.approx(76_500_000)
+    assert realized["roi_pct"] == pytest.approx(76_500_000 / 547_500_000 * 100, abs=0.01)
+    assert realized["holding_days"] == 365
+    assert realized["annualized_return_pct"] == pytest.approx(realized["roi_pct"], abs=0.01)
+    assert realized["sale_vs_estimated_pct"] == pytest.approx((650 / 640 - 1) * 100, abs=0.01)
+    assert realized["estimated_sale_price"] == 640_000_000
+    assert realized["estimated_net_profit"] == 100_000_000
+    assert realized["purchased_at"] == "2025-01-01" and realized["sold_at"] == "2026-01-01"
+
+    # Venta con pérdida y sin días de tenencia: ROI negativo y anualizado nulo
+    loss = analyze_realized_sale(
+        purchase_price=500_000_000,
+        recommended_price=520_000_000,
+        sale_price=480_000_000,
+        estimated_sale_price=640_000_000,
+        estimated_net_profit=100_000_000,
+        renovation_total=30_000_000,
+        buy_cost=0.035,
+        sell_cost=0.04,
+        purchased_at=date(2026, 3, 1),
+        sold_at=date(2026, 3, 1),
+        currency="COP",
+        step_total=100_000,
+    )
+    assert loss["net_profit"] < 0 and loss["roi_pct"] < 0
+    assert loss["holding_days"] == 0 and loss["annualized_return_pct"] is None

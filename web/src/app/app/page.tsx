@@ -192,7 +192,8 @@ export default function WorkspacePage() {
 
   const handleFinalPriceChange = useCallback(
     (price: number) => {
-      if (!estimate || !Number.isFinite(price) || price <= 0) return;
+      if (!estimate || (estimate.status ?? "analisis") !== "analisis") return;
+      if (!Number.isFinite(price) || price <= 0) return;
       const targetId = estimate.id;
       const seq = finalPriceSeqRef.current + 1;
       finalPriceSeqRef.current = seq;
@@ -917,6 +918,7 @@ export default function WorkspacePage() {
                     onFinalPriceChange={handleFinalPriceChange}
                     finalPricePending={finalPricePending}
                     finalPriceError={finalPriceError}
+                    finalPriceLocked={(estimate.status ?? "analisis") !== "analisis"}
                   />
                 </div>
               ) : (
@@ -961,6 +963,12 @@ export default function WorkspacePage() {
                           <span className="min-w-0 flex-1">
                             <span className="block truncate text-[12.5px] font-semibold text-stone-800">{item.label ?? "Estimación"}</span>
                             <span className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] text-stone-400">
+                              {item.status === "comprado" && (
+                                <span className="rounded-full bg-sky-50 px-1.5 py-0.5 text-[10px] font-semibold text-sky-700">Comprada</span>
+                              )}
+                              {item.status === "vendido" && (
+                                <span className="rounded-full bg-emerald-50 px-1.5 py-0.5 text-[10px] font-semibold text-emerald-700">Vendida</span>
+                              )}
                               <span>{CITY_SHORT[item.city_code] ?? item.city_name}</span>
                               <span>·</span>
                               <span>{formatArea(item.area_local, item.area_unit)}</span>

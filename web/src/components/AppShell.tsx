@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, type ReactNode } from "react";
-import { Building2, Database, LogOut, Map as MapIcon } from "lucide-react";
+import { Briefcase, Building2, Database, LogOut, Map as MapIcon } from "lucide-react";
 import { useAuth } from "@/lib/auth";
 import { cx } from "@/lib/format";
 import { Logo } from "./Logo";
@@ -11,6 +11,7 @@ import { Spinner } from "./ui";
 
 const NAV = [
   { href: "/app", label: "Mapa y calculadora", icon: MapIcon },
+  { href: "/app/portafolio", label: "Portafolio", icon: Briefcase },
   { href: "/app/comparables", label: "Comparables y fuentes", icon: Database },
   { href: "/app/organizacion", label: "Organización", icon: Building2 },
 ];

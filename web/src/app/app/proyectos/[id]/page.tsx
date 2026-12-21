@@ -5,6 +5,7 @@ import { useParams } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
 import { AlertTriangle, ArrowLeft, Globe, Hammer, Scale } from "lucide-react";
 import { ProjectLegal } from "@/components/project/ProjectLegal";
+import { ProjectLifecycleBar } from "@/components/project/ProjectLifecycleBar";
 import { ProjectPublicProfile } from "@/components/project/ProjectPublicProfile";
 import { ProjectRenovations } from "@/components/project/ProjectRenovations";
 import { Badge, Skeleton } from "@/components/ui";
@@ -102,8 +103,24 @@ export default function ProjectPage() {
   const tone = verdictTone(inv.verdict);
   const horizonLabel = `${inv.horizon_years} ${inv.horizon_years === 1 ? "año" : "años"}`;
   const renovationTotal = inv.renovation_total ?? 0;
+  const realized = estimate.realized;
+  const isSold = estimate.status === "vendido" && realized !== null;
 
-  const stats: { label: string; value: string; sub: string; valueClass?: string }[] = [
+  const headerChip = isSold
+    ? {
+        classes: realized.net_profit >= 0 ? "border-emerald-200 bg-emerald-50 text-emerald-800" : "border-rose-200 bg-rose-50 text-rose-700",
+        dot: realized.net_profit >= 0 ? "bg-emerald-500" : "bg-rose-500",
+        label: `Venta cerrada: ${realized.net_profit >= 0 ? "+" : "−"}${formatCurrency(Math.abs(realized.net_profit), estimate.currency)}`,
+        sub: `Utilidad realizada · ROI ${realized.roi_pct.toFixed(1)}%${realized.annualized_return_pct != null ? ` · ${realized.annualized_return_pct.toFixed(1)}% anual` : ""}`,
+      }
+    : {
+        classes: tone.chip,
+        dot: tone.dot,
+        label: inv.verdict_label,
+        sub: `Veredicto con precio final y ${renovationTotal > 0 ? "adecuaciones registradas" : "sin adecuaciones"}`,
+      };
+
+  const projectedStats: { label: string; value: string; sub: string; valueClass?: string }[] = [
     {
       label: "Precio final de compra",
       value: formatCurrency(inv.purchase_price, estimate.currency),
@@ -139,6 +156,46 @@ export default function ProjectPage() {
     },
   ];
 
+  const realizedStats: { label: string; value: string; sub: string; valueClass?: string }[] = isSold
+    ? [
+        {
+          label: "Precio de compra",
+          value: formatCurrency(realized.purchase_price, estimate.currency),
+          sub: realized.purchased_at ? `Comprada el ${formatDate(realized.purchased_at)}` : "Fecha de compra no registrada",
+        },
+        {
+          label: "Adecuaciones",
+          value: formatCurrency(realized.renovation_total, estimate.currency),
+          sub: realized.renovation_total > 0 ? "Invertidas antes de vender" : "Sin compras registradas",
+          valueClass: realized.renovation_total > 0 ? "text-amber-800" : undefined,
+        },
+        {
+          label: "Inversión total",
+          value: formatCurrency(realized.total_investment, estimate.currency),
+          sub: "Compra + cierre + adecuaciones",
+        },
+        {
+          label: "Precio real de venta",
+          value: formatCurrency(realized.sale_price, estimate.currency),
+          sub: `Vendida el ${formatDate(realized.sold_at)} · ${realized.holding_days} ${realized.holding_days === 1 ? "día" : "días"}`,
+        },
+        {
+          label: "Utilidad realizada",
+          value: `${realized.net_profit >= 0 ? "+" : "−"}${formatCurrency(Math.abs(realized.net_profit), estimate.currency)}`,
+          sub: `ROI ${realized.roi_pct.toFixed(1)}% · vs. estimado ${realized.sale_vs_estimated_pct >= 0 ? "+" : ""}${realized.sale_vs_estimated_pct.toFixed(1)}%`,
+          valueClass: realized.net_profit >= 0 ? "text-emerald-700" : "text-rose-700",
+        },
+        {
+          label: "Retorno realizado",
+          value: realized.annualized_return_pct != null ? `${realized.annualized_return_pct >= 0 ? "+" : ""}${realized.annualized_return_pct.toFixed(1)}%` : "—",
+          sub: `Anualizado según ${realized.holding_days} ${realized.holding_days === 1 ? "día" : "días"} de tenencia`,
+          valueClass: (realized.annualized_return_pct ?? 0) >= 0 ? "text-emerald-700" : "text-rose-700",
+        },
+      ]
+    : [];
+
+  const stats = isSold ? realizedStats : projectedStats;
+
   return (
     <div className="mx-auto max-w-6xl space-y-5 px-4 py-6 sm:px-6">
       <div>
@@ -154,15 +211,15 @@ export default function ProjectPage() {
             </p>
           </div>
           <div className="flex flex-col items-start gap-1.5 sm:items-end">
-            <span className={cx("inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-[12.5px] font-bold", tone.chip)}>
-              <span className={cx("h-2 w-2 rounded-full", tone.dot)} /> {inv.verdict_label}
+            <span className={cx("inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-[12.5px] font-bold", headerChip.classes)}>
+              <span className={cx("h-2 w-2 rounded-full", headerChip.dot)} /> {headerChip.label}
             </span>
-            <span className="text-[11px] text-stone-400">
-              Veredicto con precio final y {renovationTotal > 0 ? "adecuaciones registradas" : "sin adecuaciones"}
-            </span>
+            <span className="text-[11px] text-stone-400">{headerChip.sub}</span>
           </div>
         </div>
       </div>
+
+      <ProjectLifecycleBar estimate={estimate} onEstimateChange={handleEstimateChange} />
 
       {/* Resumen económico */}
       <section className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 lg:grid-cols-6">
@@ -207,7 +264,7 @@ export default function ProjectPage() {
         </div>
       </div>
 
-      {tab === "renovations" && <ProjectRenovations estimate={estimate} onEstimateChange={handleEstimateChange} />}
+      {tab === "renovations" && <ProjectRenovations estimate={estimate} onEstimateChange={handleEstimateChange} locked={estimate.status === "vendido"} />}
       {tab === "profile" && <ProjectPublicProfile estimate={estimate} />}
       {tab === "legal" && <ProjectLegal estimate={estimate} />}
     </div>

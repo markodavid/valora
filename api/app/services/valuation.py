@@ -13,7 +13,7 @@ from __future__ import annotations
 
 import math
 import unicodedata
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 from statistics import median, pstdev
 from typing import TYPE_CHECKING, Any
 
@@ -448,6 +448,62 @@ def analyze_investment(
         "reasons": reasons,
         "risk_level": risk_level,
         "risk_level_label": risk_level_label,
+    }
+
+
+def analyze_realized_sale(
+    *,
+    purchase_price: float,
+    recommended_price: float,
+    sale_price: float,
+    estimated_sale_price: float,
+    estimated_net_profit: float,
+    renovation_total: float,
+    buy_cost: float,
+    sell_cost: float,
+    purchased_at: date | None,
+    sold_at: date,
+    currency: str,
+    step_total: float,
+) -> dict[str, Any]:
+    """Calcula el resultado real de una venta (utilidad y retorno realizados).
+
+    Usa el precio final de compra fijado al comprar, las adecuaciones registradas, el precio
+    real de venta y los costos de transacción. El retorno anualizado usa los días de tenencia.
+    """
+    purchase_price = max(0.0, round_to(float(purchase_price), step_total))
+    sale_price = round_to(max(float(sale_price), step_total), step_total)
+    renovation_total = max(0.0, float(renovation_total or 0.0))
+    total_investment = purchase_price * (1.0 + buy_cost) + renovation_total
+    sale_costs = sale_price * sell_cost
+    net_sale_proceeds = sale_price - sale_costs
+    net_profit = net_sale_proceeds - total_investment
+    total_return = net_profit / total_investment if total_investment > 0 else 0.0
+    holding_days = max((sold_at - purchased_at).days, 0) if purchased_at is not None else 0
+    annualized = None
+    if holding_days > 0 and total_return > -1.0:
+        annualized = (1.0 + total_return) ** (365.0 / holding_days) - 1.0
+    sale_vs_estimated = ((sale_price / estimated_sale_price - 1.0) * 100.0) if estimated_sale_price > 0 else 0.0
+    return {
+        "currency": currency,
+        "purchase_price": purchase_price,
+        "recommended_purchase_price": round_to(recommended_price, step_total),
+        "renovation_total": round(renovation_total, 2),
+        "buy_cost_pct": round(buy_cost * 100, 2),
+        "sell_cost_pct": round(sell_cost * 100, 2),
+        "total_investment": round(total_investment, 2),
+        "sale_price": sale_price,
+        "sale_costs": round(sale_costs, 2),
+        "net_sale_proceeds": round(net_sale_proceeds, 2),
+        "net_profit": round(net_profit, 2),
+        "roi_pct": round(total_return * 100.0, 2),
+        "annualized_return_pct": round(annualized * 100.0, 2) if annualized is not None else None,
+        "holding_days": holding_days,
+        "purchased_at": purchased_at.isoformat() if purchased_at is not None else None,
+        "sold_at": sold_at.isoformat(),
+        "estimated_sale_price": round(estimated_sale_price, 2),
+        "estimated_net_profit": round(estimated_net_profit, 2),
+        "sale_vs_estimated_pct": round(sale_vs_estimated, 2),
     }
 
 

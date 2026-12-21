@@ -10,6 +10,7 @@ import {
   Info,
   Layers,
   Loader2,
+  Lock,
   MapPin,
   RotateCcw,
   ShieldAlert,
@@ -269,12 +270,14 @@ function FinalPriceControl({
   onChange,
   pending,
   error,
+  locked = false,
 }: {
   result: ValuationResult;
   finalPrice: number;
   onChange: (price: number) => void;
   pending: boolean;
   error: string | null;
+  locked?: boolean;
 }) {
   const recommended = result.purchase_price;
   const breakEven = result.investment.break_even_purchase_price;
@@ -301,6 +304,10 @@ function FinalPriceControl({
       : "border-amber-200 bg-amber-50 text-amber-800";
 
   const commitInput = () => {
+    if (locked) {
+      setInputText(formatNumber(Math.round(finalPrice)));
+      return;
+    }
     const parsed = Number(inputText.replace(/\D/g, ""));
     if (!Number.isFinite(parsed) || parsed <= 0) {
       setInputText(formatNumber(Math.round(finalPrice)));
@@ -340,7 +347,8 @@ function FinalPriceControl({
             inputMode="numeric"
             aria-label="Precio final de compra"
             value={inputText}
-            onChange={(event) => setInputText(event.target.value.replace(/\D/g, ""))}
+            disabled={locked}
+            onChange={(event) => !locked && setInputText(event.target.value.replace(/\D/g, ""))}
             onBlur={commitInput}
             onKeyDown={(event) => {
               if (event.key === "Enter") {
@@ -348,7 +356,7 @@ function FinalPriceControl({
                 commitInput();
               }
             }}
-            className="h-11 w-full rounded-xl border border-stone-200 bg-white pl-7 pr-3 font-display text-[19px] font-extrabold tracking-tight text-brand-950 shadow-sm focus:border-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-500/15"
+            className="h-11 w-full rounded-xl border border-stone-200 bg-white pl-7 pr-3 font-display text-[19px] font-extrabold tracking-tight text-brand-950 shadow-sm focus:border-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-500/15 disabled:cursor-not-allowed disabled:bg-stone-50 disabled:text-stone-500"
           />
         </div>
         <span className="text-[11px] text-stone-400">Se redondea a {formatCurrency(step, result.currency)}</span>
@@ -362,7 +370,7 @@ function FinalPriceControl({
               ? `${deltaPct.toFixed(1)}% por debajo del recomendado · ahorras ${formatCurrency(Math.abs(deltaAmount), result.currency)}`
               : `+${deltaPct.toFixed(1)}% por encima del recomendado · pagas ${formatCurrency(deltaAmount, result.currency)} más`}
         </span>
-        {!isEqual && (
+        {!locked && !isEqual && (
           <button
             type="button"
             onClick={() => onChange(recommended)}
@@ -371,7 +379,7 @@ function FinalPriceControl({
             <RotateCcw className="h-3 w-3" /> Usar recomendado
           </button>
         )}
-        {Math.abs(finalPrice - breakEven) >= step && (
+        {!locked && Math.abs(finalPrice - breakEven) >= step && (
           <button
             type="button"
             onClick={() => onChange(breakEven)}
@@ -382,6 +390,12 @@ function FinalPriceControl({
         )}
       </div>
 
+      {locked && (
+        <p className="mt-2.5 flex items-start gap-1.5 rounded-xl bg-stone-100 px-3 py-2 text-[11px] leading-snug text-stone-500">
+          <Lock className="mt-0.5 h-3 w-3 shrink-0" /> Precio fijado: el inmueble ya fue comprado o vendido. Para cambiarlo, reabre el proyecto desde su página.
+        </p>
+      )}
+
       <div className="mt-4">
         <input
           type="range"
@@ -389,9 +403,10 @@ function FinalPriceControl({
           max={max}
           step={step}
           value={clamped}
-          onChange={(event) => onChange(Number(event.target.value))}
+          disabled={locked}
+          onChange={(event) => !locked && onChange(Number(event.target.value))}
           aria-label="Ajustar precio final de compra"
-          className="h-2 w-full cursor-pointer"
+          className="h-2 w-full cursor-pointer disabled:cursor-not-allowed disabled:opacity-50"
         />
         <div className="mt-1 flex items-center justify-between text-[10px] tabular-nums text-stone-400">
           <span>{formatCompactCurrency(min, result.currency)}</span>
@@ -704,6 +719,7 @@ export function EstimateResult({
   onFinalPriceChange,
   finalPricePending = false,
   finalPriceError = null,
+  finalPriceLocked = false,
 }: {
   estimate: EstimateOut;
   selectedCompId: string | null;
@@ -712,6 +728,7 @@ export function EstimateResult({
   onFinalPriceChange: (price: number) => void;
   finalPricePending?: boolean;
   finalPriceError?: string | null;
+  finalPriceLocked?: boolean;
 }) {
   const result = estimate.result;
   const inv = result.investment;
@@ -814,6 +831,7 @@ export function EstimateResult({
         onChange={onFinalPriceChange}
         pending={finalPricePending}
         error={finalPriceError}
+        locked={finalPriceLocked}
       />
 
       <InvestmentSection result={result} estimate={estimate} />

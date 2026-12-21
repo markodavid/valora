@@ -49,6 +49,14 @@ def list_renovations(estimate_id: int, user: User = Depends(get_current_user), d
     return _response(db, estimate)
 
 
+def _ensure_not_sold(estimate) -> None:
+    if (estimate.status or "analisis") == "vendido":
+        raise HTTPException(
+            status_code=409,
+            detail="El proyecto está vendido: las adecuaciones históricas ya no se pueden modificar.",
+        )
+
+
 @router.post("/estimates/{estimate_id}/renovations", response_model=RenovationsResponse, status_code=status.HTTP_201_CREATED)
 def create_renovation(
     estimate_id: int,
@@ -57,6 +65,7 @@ def create_renovation(
     db: Session = Depends(get_db),
 ) -> dict:
     estimate = get_owned_estimate(db, estimate_id, user.org_id)
+    _ensure_not_sold(estimate)
     description = payload.description.strip()
     if not description:
         raise HTTPException(status_code=422, detail="La descripción de la compra no puede estar vacía.")
@@ -89,6 +98,7 @@ def update_renovation(
     db: Session = Depends(get_db),
 ) -> dict:
     estimate = get_owned_estimate(db, estimate_id, user.org_id)
+    _ensure_not_sold(estimate)
     item = _owned_item(db, estimate_id, item_id, user.org_id)
     description = payload.description.strip()
     if not description:
@@ -115,6 +125,7 @@ def delete_renovation(
     db: Session = Depends(get_db),
 ) -> dict:
     estimate = get_owned_estimate(db, estimate_id, user.org_id)
+    _ensure_not_sold(estimate)
     item = _owned_item(db, estimate_id, item_id, user.org_id)
     db.delete(item)
     db.flush()

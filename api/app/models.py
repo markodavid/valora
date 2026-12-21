@@ -180,6 +180,14 @@ class Estimate(Base):
     result: Mapped[dict] = mapped_column(JSON, nullable=False)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False, index=True)
 
+    # Ciclo de vida del proyecto: análisis -> comprado -> vendido
+    status: Mapped[str] = mapped_column(String(20), nullable=False, default="analisis")
+    purchased_at: Mapped[date | None] = mapped_column(Date, nullable=True)
+    sold_at: Mapped[date | None] = mapped_column(Date, nullable=True)
+    purchase_price_final: Mapped[float | None] = mapped_column(Float, nullable=True)
+    actual_sale_price: Mapped[float | None] = mapped_column(Float, nullable=True)
+    realized: Mapped[dict | None] = mapped_column(JSON, nullable=True)
+
     city: Mapped[City] = relationship()
     sector: Mapped[Sector | None] = relationship()
 
